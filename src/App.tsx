@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { flushSync } from 'react-dom'
-import { Building2, CalendarDays, Columns3, Moon, PanelTop, Plus, Rows3, Settings2, Sun, X } from 'lucide-react'
-import { fmt, nowMinutes, today } from './lib/date'
-import { useStore, useUI, VIEWS, type View } from './lib/store'
+import { Building2, CalendarDays, Cloud, CloudAlert, CloudCheck, Columns3, Moon, PanelTop, Plus, Rows3, Settings2, Sun, X } from 'lucide-react'
+import { fmt, fmtDur, nowMinutes, today } from './lib/date'
+import { sharedToken, useStore, useUI, VIEWS, type View } from './lib/store'
+import { startAccount, useAccount } from './lib/account'
 import { occOn } from './lib/tasks'
 import { calm } from './lib/iso'
 import { Logo } from './components/bits'
+import { AccountPanel } from './components/AccountPanel'
 import { BoardView } from './components/BoardView'
 import { Command } from './components/Command'
 import { DayView } from './components/DayView'
@@ -14,6 +16,7 @@ import { FocusView } from './components/FocusView'
 import { MonthView } from './components/MonthView'
 import { shift } from './components/Period'
 import { SettingsPanel } from './components/SettingsPanel'
+import { useShared } from './components/Shared'
 import { WeekView } from './components/WeekView'
 import { clock, leftMs, toggleTimer, useTick, useTimerEngine } from './components/useTimer'
 
@@ -35,6 +38,7 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#12294d' : '#ebece8')
 }
 applyTheme()
+void startAccount()
 
 function flipTheme() {
   const run = () => flushSync(() => useStore.getState().setSettings({ theme: isDark() ? 'light' : 'dark' }))
@@ -43,18 +47,20 @@ function flipTheme() {
 }
 
 function useReminders() {
-  const on = useStore((s) => s.settings.notify)
+  const { notify, lead } = useStore((s) => s.settings)
+  const pushed = useAccount((s) => s.push) // the server already reminds this device
+  const on = notify && !pushed
   useEffect(() => {
     if (!on) return
     let last = nowMinutes()
     const id = setInterval(() => {
       const now = nowMinutes()
       if (now !== last) for (const o of occOn(useStore.getState().tasks, today()))
-        if (!o.done && o.task.time !== null && o.task.time > last && o.task.time <= now) new Notification(o.task.title, { body: 'Starts now' })
+        if (!o.done && o.task.time !== null && o.task.time - lead > last && o.task.time - lead <= now) new Notification(o.task.title, { body: lead ? `In ${fmtDur(lead)}` : 'Starts now' })
       last = now
     }, 10000)
     return () => clearInterval(id)
-  }, [on])
+  }, [on, lead])
 }
 
 function useShortcuts() {
@@ -62,10 +68,11 @@ function useShortcuts() {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       const ui = useUI.getState()
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !ui.editor && !ui.settingsOpen) { e.preventDefault(); useUI.setState({ command: true }); return }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]') && !sharedToken) { e.preventDefault(); useUI.setState({ command: true }); return }
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
       if (t.closest('input, textarea, select, dialog') || document.querySelector('dialog[open]')) return
       const key = e.key.toLowerCase()
+      if (sharedToken && /^[n/45 ]$/.test(key)) return
       if (key === 'n' || key === '/') { e.preventDefault(); useUI.setState({ command: true }) }
       else if (key >= '1' && key <= '5') ui.go(VIEWS[+key - 1])
       else if (key === 't') ui.go(ui.view, today())
@@ -79,7 +86,11 @@ function useShortcuts() {
 }
 
 export function App() {
-  const { view, date, editor, command, settingsOpen, toasts, dismiss } = useUI()
+  const { view: wanted, date, editor, command, settingsOpen, accountOpen, toasts, dismiss } = useUI()
+  const shared = useShared()
+  const single = shared && 'day' in shared && shared.day !== null
+  const views = VIEWS.filter((v) => !sharedToken || (!single && v !== 'board' && v !== 'focus'))
+  const view = single ? 'day' : views.includes(wanted) ? wanted : 'month'
   const sample = useStore((s) => s.sample)
   const theme = useStore((s) => s.settings.theme)
   const accent = useStore((s) => s.settings.accent)
@@ -93,16 +104,20 @@ export function App() {
   }, [])
   useLayoutEffect(applyTheme, [theme, accent])
   useEffect(() => {
-    document.title = `${view === 'board' || view === 'focus' ? NAV[view].label : fmt(date, view === 'month' ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' })} | Calpal`
+    document.title = `${view === 'board' || view === 'focus' ? NAV[view].label : fmt(date, view === 'month' ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long' })} | CalPal`
   }, [view, date])
   const Screen = SCREEN[view]
 
+  if (sharedToken && (!shared || 'error' in shared)) return (
+    <div className="frame lost"><Logo /><p>{shared ? shared.error : 'Opening the calendar'}</p>{shared && <a className="btn solid" href="/">Go to CalPal</a>}</div>
+  )
+
   return (
-    <div className="frame">
+    <div className="frame" data-shared={!!sharedToken || undefined}>
       <header className="top">
-        <a className="brand" href={`#month/${today()}`} aria-label="Calpal, this month"><Logo /><span>Calpal</span></a>
+        <a className="brand" href={sharedToken ? '/' : `#month/${today()}`} aria-label={sharedToken ? 'CalPal' : 'CalPal, this month'}><Logo /><span>CalPal</span></a>
         <nav aria-label="Views">
-          {VIEWS.map((v) => {
+          {views.map((v) => {
             const Icon = NAV[v].icon
             return (
               <a key={v} href={`#${v}/${date}`} aria-current={view === v ? 'page' : undefined}>
@@ -112,9 +127,11 @@ export function App() {
           })}
         </nav>
         <button className="top-icon" aria-label="Switch between paper and blueprint" onClick={flipTheme}><Moon size={18} className="when-light" /><Sun size={18} className="when-dark" /></button>
-        <button className="top-icon" aria-label="Settings" onClick={() => useUI.setState({ settingsOpen: true })}><Settings2 size={18} /></button>
-        <button className="top-add" onClick={() => useUI.setState({ command: true })}><Plus size={18} aria-hidden /><span>Add or find</span><kbd>N</kbd></button>
+        {!sharedToken && <AccountButton />}
+        {!sharedToken && <button className="top-icon" aria-label="Settings" onClick={() => useUI.setState({ settingsOpen: true })}><Settings2 size={18} /></button>}
+        {!sharedToken && <button className="top-add" onClick={() => useUI.setState({ command: true })}><Plus size={18} aria-hidden /><span>Add or find</span><kbd>N</kbd></button>}
       </header>
+      {shared && 'title' in shared && <div className="sample"><p><b>{shared.title}</b></p><a className="make" href="/">Make your own</a></div>}
       {sample && (
         <div className="sample">
           <p>This is a sample calendar so you can look around.</p>
@@ -126,6 +143,7 @@ export function App() {
       {editor && <Editor key={editor.task.id} />}
       {command && <Command />}
       {settingsOpen && <SettingsPanel />}
+      {accountOpen && <AccountPanel />}
       <div className="toasts" role="status">
         {toasts.map((t) => (
           <div key={t.id} className="toast">
@@ -135,6 +153,17 @@ export function App() {
         ))}
       </div>
     </div>
+  )
+}
+
+function AccountButton() {
+  const { state, sync } = useAccount()
+  if (state === 'none' || state === 'checking') return null
+  const Icon = state === 'out' ? Cloud : sync === 'offline' || sync === 'error' ? CloudAlert : CloudCheck
+  return (
+    <button className="top-icon top-account" aria-label={state === 'out' ? 'Sign in' : `Account, ${sync === 'idle' ? 'synced' : sync}`} data-busy={sync === 'busy' || undefined} onClick={() => useUI.setState({ accountOpen: true })}>
+      <Icon size={18} aria-hidden />{state === 'out' && <span>Sign in</span>}
+    </button>
   )
 }
 

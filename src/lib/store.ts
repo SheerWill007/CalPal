@@ -1,8 +1,9 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { fmtInline, isKey, today, type Key } from './date'
 import { sampleData } from './sample'
 import { blankTask, isDone, uid } from './tasks'
+import { localTz } from './tz'
 import type { Habit, Occ, Project, Session, Settings, Task, Timer } from './types'
 
 export interface Data {
@@ -30,7 +31,14 @@ interface State extends Data {
   clearSample: () => void
 }
 
-const settings: Settings = { theme: 'system', accent: 'orange', weekStart: 1, h24: true, sound: true, notify: false }
+/** Set when someone opens a shared link. That page only looks: nothing is edited or saved. */
+export const sharedToken = location.pathname.match(/^\/s\/([\w-]{32})\/?$/)?.[1] ?? null
+const nowhere = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+
+const settings: Settings = {
+  theme: 'system', sound: true, notify: false,
+  accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: localTz(),
+}
 const timer: Timer = { mode: 'focus', minutes: 25, endsAt: null, leftMs: 25 * 6e4, task: null }
 
 export const useStore = create<State>()(
@@ -53,8 +61,8 @@ export const useStore = create<State>()(
         })
       }
       return {
-        ...sampleData(),
-        sample: true,
+        ...(sharedToken ? { tasks: [], projects: [], habits: [], sessions: [], notes: {} } : sampleData()),
+        sample: !sharedToken,
         settings,
         timer,
         set,
@@ -63,6 +71,7 @@ export const useStore = create<State>()(
           tasks: s.tasks.some((x) => x.id === t.id) ? s.tasks.map((x) => (x.id === t.id ? t : x)) : [...s.tasks, t],
         })),
         patchOcc: ({ task, date }, p) => {
+          if (sharedToken) return
           const tasks = get().tasks
           const moved = p.date !== undefined && p.date !== date
           const next = task.repeat === 'none'
@@ -74,7 +83,7 @@ export const useStore = create<State>()(
           if (moved) undoable(p.date ? `Moved to ${fmtInline(p.date)}` : 'Moved to unscheduled', next)
           else set({ tasks: next })
         },
-        toggle: ({ task, date }) => set((s) => ({
+        toggle: ({ task, date }) => sharedToken ? undefined : set((s) => ({
           tasks: s.tasks.map((t) => {
             if (t.id !== task.id) return t
             if (t.repeat === 'none') return { ...t, done: !t.done }
@@ -110,14 +119,26 @@ export const useStore = create<State>()(
         },
       }
     },
-    { name: 'calpal', version: 1 },
+    {
+      name: 'calpal',
+      version: 1,
+      storage: createJSONStorage(() => (sharedToken ? nowhere : localStorage)),
+      // Settings added in later versions get their defaults.
+      merge: (saved, fresh) => {
+        const s = saved as Partial<State> | undefined
+        return { ...fresh, ...s, settings: { ...fresh.settings, ...s?.settings } }
+      },
+    },
   ),
 )
+
+// Another tab saved: take its version, so two open tabs don't overwrite each other.
+if (!sharedToken) window.addEventListener('storage', (e) => { if (e.key === 'calpal' && e.newValue) useStore.persist.rehydrate() })
 
 /** Accepts a backup only if it has the right shape; fills gaps in individual tasks. */
 export function readBackup(text: string): Data {
   const d = JSON.parse(text)
-  if (d?.app !== 'calpal' || !Array.isArray(d.tasks) || !Array.isArray(d.projects)) throw new Error('not a Calpal backup')
+  if (d?.app !== 'calpal' || !Array.isArray(d.tasks) || !Array.isArray(d.projects)) throw new Error('not a CalPal backup')
   return {
     tasks: d.tasks.filter((t: Task) => typeof t?.title === 'string').map((t: Task) => ({ ...blankTask(), ...t, date: isKey(t.date ?? undefined) ? t.date : null })),
     projects: d.projects,
@@ -138,10 +159,11 @@ interface UI {
   editor: { task: Task; on: Key | null; isNew: boolean } | null
   command: boolean
   settingsOpen: boolean
+  accountOpen: boolean
   toasts: Toast[]
   go: (view: View, date?: Key) => void
-  edit: (o: Pick<Occ, 'task' | 'date'> | Task) => void
-  create: (p?: Partial<Task>) => void
+  edit: (o: Pick<Occ, 'task' | 'date'> | Task) => unknown
+  create: (p?: Partial<Task>) => unknown
   toast: (text: string, undo?: () => void) => void
   dismiss: (id: string) => void
 }
@@ -159,10 +181,11 @@ export const useUI = create<UI>()((set, get) => ({
   editor: null,
   command: false,
   settingsOpen: false,
+  accountOpen: false,
   toasts: [],
   go: (view, date = get().date) => { location.hash = `${view}/${date}` },
-  edit: (o) => set({ editor: 'task' in o ? { task: o.task, on: o.date, isNew: false } : { task: o, on: o.date, isNew: false } }),
-  create: (p = {}) => set({ editor: { task: blankTask({ date: get().date, ...p }), on: null, isNew: true } }),
+  edit: (o) => sharedToken || set({ editor: 'task' in o ? { task: o.task, on: o.date, isNew: false } : { task: o, on: o.date, isNew: false } }),
+  create: (p = {}) => sharedToken || set({ editor: { task: blankTask({ date: get().date, ...p }), on: null, isNew: true } }),
   toast: (text, undo) => {
     const id = uid()
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, undo }] }))

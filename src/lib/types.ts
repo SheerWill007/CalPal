@@ -25,11 +25,21 @@ export type Hatch = (typeof HATCHES)[number]
 export interface Project { id: string; name: string; hatch: Hatch }
 export interface Habit { id: string; name: string; days: Key[] }
 export interface Session { id: string; at: number; min: number; task: string | null }
-export interface Settings {
-  theme: 'system' | 'light' | 'dark'
+/** Follows the person to every device, and tells the server when to send things. */
+export interface Prefs {
   accent: 'orange' | 'green' | 'magenta'
   weekStart: 0 | 1
   h24: boolean
+  /** minutes before a task's start to remind */
+  lead: number
+  digest: boolean
+  /** minutes from midnight */
+  digestAt: number
+  tz: string
+}
+/** Prefs plus what belongs to this device alone. */
+export interface Settings extends Prefs {
+  theme: 'system' | 'light' | 'dark'
   sound: boolean
   notify: boolean
 }

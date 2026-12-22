@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { addDays, diffDays, fmt, fmtDur, fmtRelative, today, toKey } from '../lib/date'
-import { useStore, useUI } from '../lib/store'
+import { shareDay, useAccount } from '../lib/account'
+import { sharedToken, useStore, useUI } from '../lib/store'
 import { load, occOn, overdue, streak } from '../lib/tasks'
 import { Period } from './Period'
 import { Row } from './Row'
@@ -14,6 +15,7 @@ export function DayView() {
   const now = today()
   const late = date === now ? overdue(tasks, now) : []
   const focused = sessions.filter((s) => toKey(new Date(s.at)) === date).reduce((n, s) => n + s.min, 0)
+  const online = useAccount((s) => s.state === 'in')
   const [choosing, setChoosing] = useState(false)
   const open = occ.filter((o) => !o.done && o.task.repeat === 'none')
 
@@ -24,14 +26,17 @@ export function DayView() {
           <p className="mono">{Math.abs(diffDays(now, date)) < 2 ? fmtRelative(date) : date.slice(0, 4)}</p>
           <h1 className="display">{fmt(date, { weekday: 'long' })}</h1>
           <p className="day-date">{fmt(date, { day: 'numeric', month: 'long' })}</p>
-          <Period />
+          <div className="tools">
+            <Period />
+            {!sharedToken && online && <button className="btn" onClick={() => shareDay(date)}>Share day</button>}
+          </div>
         </header>
         <dl className="facts">
           <div><dt>Planned</dt><dd>{occ.length ? fmtDur(load(occ)) : '0h'}</dd></div>
           <div><dt>Done</dt><dd>{occ.filter((o) => o.done).length}/{occ.length}</dd></div>
-          <div><dt>Focused</dt><dd>{fmtDur(focused)}</dd></div>
+          {!sharedToken && <div><dt>Focused</dt><dd>{fmtDur(focused)}</dd></div>}
         </dl>
-        {late.length > 0 && (
+        {late.length > 0 && !sharedToken && (
           <section className="panel late">
             <h2>{late.length} unfinished from earlier</h2>
             {choosing
@@ -43,7 +48,7 @@ export function DayView() {
             </div>
           </section>
         )}
-        {open.length > 0 && date <= now && (
+        {open.length > 0 && date <= now && !sharedToken && (
           <section className="panel">
             <button className="btn" onClick={() => carry(open.map((o) => o.task.id), addDays(now, 1))}>Move {open.length} unfinished to tomorrow</button>
           </section>
@@ -56,10 +61,10 @@ export function DayView() {
         <section className="panel">
           <h2>Any time</h2>
           {loose.length > 0 && <ul className="rows">{loose.map((o) => <Row key={o.task.id} occ={o} />)}</ul>}
-          {loose.length === 0 && <p className="quiet">Tasks without a time wait here. Drag one onto the timeline to place it.</p>}
-          <button className="btn" onClick={() => create({ date, dur: 30 })}>Add a task</button>
+          {loose.length === 0 && <p className="quiet">{sharedToken ? 'Nothing without a time.' : 'Tasks without a time wait here. Drag one onto the timeline to place it.'}</p>}
+          {!sharedToken && <button className="btn" onClick={() => create({ date, dur: 30 })}>Add a task</button>}
         </section>
-        <section className="panel">
+        {!sharedToken && <><section className="panel">
           <h2>Habits</h2>
           {habits.length === 0 && <p className="quiet">Add habits in settings to track them here.</p>}
           <ul className="habits">
@@ -85,7 +90,7 @@ export function DayView() {
             const { [date]: _, ...others } = notes
             set({ notes: e.target.value ? { ...others, [date]: e.target.value } : others })
           }} />
-        </section>
+        </section></>}
       </aside>
     </div>
   )

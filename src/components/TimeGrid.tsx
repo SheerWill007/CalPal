@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fmt, fmtDur, fmtTime, nowMinutes, today, type Key } from '../lib/date'
-import { useStore, useUI } from '../lib/store'
+import { sharedToken, useStore, useUI } from '../lib/store'
 import { lanes, occOn } from '../lib/tasks'
 import type { Occ } from '../lib/types'
 import { Swatch, Tick, useHatch, useProjectName } from './bits'
@@ -42,7 +42,7 @@ export function TimeGrid({ dates, hour }: { dates: Key[]; hour: number }) {
   }
 
   const begin = (e: React.PointerEvent, mode: Mode, occ?: Occ) => {
-    if (e.button !== 0 || e.pointerType === 'touch') return
+    if (e.button !== 0 || e.pointerType === 'touch' || sharedToken) return
     e.stopPropagation()
     const at = locate(e.clientX, e.clientY)
     const d: Drag = occ

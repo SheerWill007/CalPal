@@ -1,3 +1,8 @@
 node_modules
 dist
+dist-api
 *.local
+.data
+.env
+.env.*
+!.env.example

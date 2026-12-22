@@ -4,10 +4,13 @@ A planner that draws your time as a building site. Every task is a floor, every 
 
 ```
 npm install
-npm run dev      # develop
-npm test         # date, repeat and quick-add tests
-npm run build    # type check and build to dist/
+npm run dev:api    # the server, with a local Postgres; sign-in codes print here
+npm run dev        # the app, in a second terminal
+npm test           # everything, including the server against a real Postgres
+npm run build      # type check and build the app to dist/
 ```
+
+The app also runs without the server. Accounts simply stay hidden.
 
 ## What it does
 
@@ -16,9 +19,26 @@ npm run build    # type check and build to dist/
 - **Board**: tasks by project, including unscheduled ones.
 - **Focus**: set the height of a tower, then build it a floor a minute.
 - **Add or find** (`N`): type `Site visit fri 14:00 2h #studio !` or `Swim every thursday 7am`.
-- Habits, notes, carry-over, reminders while open, backup and `.ics` export, offline use after the first visit.
+- Habits, notes, carry-over, backup, `.ics` export, offline use after the first visit.
 
-Data lives in the browser's local storage. There is no account or sync.
+With an account:
+
+- **Sync** across devices. Edits made offline on two devices are merged field by field.
+- **Reminders** when CalPal is closed, and an optional **morning email**, in your own time zone.
+- **Calendar link** that keeps Google or Apple Calendar up to date.
+- **Sharing** of everything, one project or one day, with titles or as busy times only.
+
+## How the server works
+
+| | |
+| --- | --- |
+| API | Hono, in `server/`. Runs as one Neon Function; Vercel passes `/api` to it |
+| Database | Postgres. `server/schema.sql`, plus the tables Better Auth makes |
+| Sign-in | Better Auth: a code by email, or Google |
+| Sync | Every record has a revision. Edits based on an old one come back to be merged (`src/lib/records.ts`) |
+| Reminders | A schedule calls `POST /api/tick` each minute. A small stored file says when the next one is due, so the database can sleep until then (`server/gate.ts`) |
+
+To deploy: fill in `.env.example`, run `npm run db:migrate`, upload `dist-api` from `npm run build:api`, schedule `* * * * *` to `/api/tick`, and add a rewrite from `/api/:path*` to the function in `vercel.json`.
 
 ## Design
 

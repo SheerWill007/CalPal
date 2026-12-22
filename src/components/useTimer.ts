@@ -27,7 +27,7 @@ function finish() {
   const text = focus ? `${timer.minutes} minutes built. Take a break.` : 'Break over. Ready for the next one?'
   useUI.getState().toast(text)
   if (settings.sound) play('finish')
-  if (settings.notify && 'Notification' in window && Notification.permission === 'granted') new Notification('Calpal', { body: text })
+  if (settings.notify && 'Notification' in window && Notification.permission === 'granted') new Notification('CalPal', { body: text })
 }
 
 /** Ends the timer on time, even if the page was closed or asleep when it ran out. */

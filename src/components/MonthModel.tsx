@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fmt, fmtDur, monthKeys, sameMonth, today, type Key } from '../lib/date'
 import { band, box, calm, crane, depth, fitCanvas, groundText, ISO, MONO, path, project, readInk, unproject, type Cam } from '../lib/iso'
-import { useStore, useUI } from '../lib/store'
+import { sharedToken, useStore, useUI } from '../lib/store'
 import { load, occOn } from '../lib/tasks'
 
 const HALF_HOUR = 0.17 // world height of one floor
@@ -174,7 +174,7 @@ export function MonthModel() {
         const bx = Math.min(Math.max(dir > 0 ? px : px - tw, 26), w - tw - 26)
         level = bx + tw > edge - 10 ? level + 1 : 0
         edge = bx
-        const ly = Math.max(26, roof - 26) - level * 28 < 26 ? 26 + level * 28 : roof - 26 - level * 28
+        const ly = Math.max(roof - 26, 26 + (labels.length - 1) * 28) - level * 28
         ctx.strokeStyle = ink.ink
         ctx.lineWidth = 1
         path(ctx, [[px, py], [px, ly]], false)
@@ -260,7 +260,7 @@ export function MonthModel() {
           <button key={v} aria-pressed={view === v} onClick={() => pick(v)}>{v}</button>
         ))}
       </div>
-      {planned === 0 && (
+      {planned === 0 && !sharedToken && (
         <div className="empty">
           <p>An empty site. Plan something and its day starts to rise.</p>
           <button className="btn solid" onClick={() => useUI.setState({ command: true })}>Add a task</button>
