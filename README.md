@@ -38,7 +38,7 @@ With an account:
 | Sync | Every record has a revision. Edits based on an old one come back to be merged (`src/lib/records.ts`) |
 | Reminders | A schedule calls `POST /api/tick` each minute. A small stored file says when the next one is due, so the database can sleep until then (`server/gate.ts`) |
 
-To deploy: fill in `.env.example`, run `npm run db:migrate`, upload `dist-api` from `npm run build:api`, schedule `* * * * *` to `/api/tick`, and add a rewrite from `/api/:path*` to the function in `vercel.json`.
+To deploy: copy `.env.example` to `.env.production` and fill it in, run `npx neon link` and `npx neon env pull`, then `npm run db:migrate` and `npm run deploy:api`. `neon.ts` describes what gets created. Point the `/api` rewrite in `vercel.json` at the address it prints. Vercel builds the app on every push to `main`.
 
 ## Design
 
