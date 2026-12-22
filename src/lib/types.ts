@@ -1,0 +1,45 @@
+import type { Key } from './date'
+
+export type Repeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
+export interface Step { id: string; text: string; done: boolean }
+export interface Task {
+  id: string
+  title: string
+  notes: string
+  /** null = unscheduled */
+  date: Key | null
+  /** minutes from midnight, null = any time that day */
+  time: number | null
+  dur: number
+  project: string | null
+  flag: boolean
+  repeat: Repeat
+  steps: Step[]
+  done: boolean
+  /** repeats only: dates completed, and dates removed from the series */
+  doneOn: Key[]
+  skip: Key[]
+}
+export const HATCHES = ['diag', 'cross', 'dots', 'horiz', 'vert', 'grid', 'back', 'solid'] as const
+export type Hatch = (typeof HATCHES)[number]
+export interface Project { id: string; name: string; hatch: Hatch }
+export interface Habit { id: string; name: string; days: Key[] }
+export interface Session { id: string; at: number; min: number; task: string | null }
+export interface Settings {
+  theme: 'system' | 'light' | 'dark'
+  accent: 'orange' | 'green' | 'magenta'
+  weekStart: 0 | 1
+  h24: boolean
+  sound: boolean
+  notify: boolean
+}
+export interface Timer {
+  mode: 'focus' | 'break'
+  minutes: number
+  /** epoch ms while running, otherwise null */
+  endsAt: number | null
+  leftMs: number
+  task: string | null
+}
+/** A task as it appears on one particular day. */
+export interface Occ { task: Task; date: Key; done: boolean }

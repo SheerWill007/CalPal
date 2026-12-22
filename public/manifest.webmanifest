@@ -1,0 +1,5 @@
+{
+  "name": "Calpal", "short_name": "Calpal", "start_url": "/", "display": "standalone",
+  "background_color": "#ebece8", "theme_color": "#ebece8",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
