@@ -151,7 +151,8 @@ export async function startAccount() {
     set({ methods })
     const s = await api<{ user: User } | null>('/auth/get-session')
     if (s?.user) enter(s.user)
-    else set({ state: 'out', user: memo?.user ?? null })
+    // No way to sign in yet: don't offer a door that doesn't open.
+    else set({ state: methods.email || methods.google ? 'out' : 'none', user: memo?.user ?? null })
   } catch (e) {
     // Offline with an account: carry on, and sync when the connection is back.
     if (memo && (e as ApiError).status !== 404) { set({ state: 'in', user: memo.user, sync: 'offline' }) }

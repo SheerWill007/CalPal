@@ -43,7 +43,7 @@ export function SettingsPanel() {
           <div className="opt"><span>Week starts</span><Seg label="Week starts" value={settings.weekStart} options={[[1, 'Monday'], [0, 'Sunday']]} onChange={(weekStart) => setSettings({ weekStart })} /></div>
           <div className="opt"><span>Clock</span><Seg label="Clock" value={settings.h24} options={[[true, '14:30'], [false, '2:30pm']]} onChange={(h24) => setSettings({ h24 })} /></div>
           <div className="opt"><span>Sounds</span><Seg label="Sounds" value={settings.sound} options={[[true, 'On'], [false, 'Off']]} onChange={(sound) => setSettings({ sound })} /></div>
-          <div className="opt"><span>Reminders<small>{push ? 'On this device, even when CalPal is closed' : signedIn ? 'On this device' : 'While CalPal is open. Sign in to get them when it’s closed.'}</small></span><Seg label="Reminders" value={settings.notify} options={[[true, 'On'], [false, 'Off']]} onChange={notify} /></div>
+          <div className="opt"><span>Reminders<small>{push ? 'On this device, even when CalPal is closed' : signedIn ? 'On this device' : state === 'out' ? 'While CalPal is open. Sign in to get them when it’s closed.' : 'While CalPal is open'}</small></span><Seg label="Reminders" value={settings.notify} options={[[true, 'On'], [false, 'Off']]} onChange={notify} /></div>
           {why && <p className="note" role="alert">{why}</p>}
           {settings.notify && (
             <label className="opt"><span>Remind me</span>
@@ -91,7 +91,7 @@ export function SettingsPanel() {
           }}><input value={habit} placeholder="New habit" aria-label="New habit" onChange={(e) => setHabit(e.target.value)} /><button className="icon" aria-label="Add habit"><Plus size={16} /></button></form>
 
           <h3>Your data</h3>
-          <p className="quiet">{signedIn ? 'Saved on this device and in your account.' : 'Everything is stored in this browser only. Sign in to sync it, or export a backup to move it.'} <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
+          <p className="quiet">{signedIn ? 'Saved on this device and in your account.' : `Everything is stored in this browser only. ${state === 'out' ? 'Sign in to sync it, or export' : 'Export'} a backup to move it.`} <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy</a></p>
           <div className="actions">
             <button className="btn" onClick={() => download(`calpal-${today()}.json`, JSON.stringify({ app: 'calpal', tasks, projects, habits, sessions, notes }, null, 2), 'application/json')}>Export backup</button>
             <button className="btn" onClick={() => file.current!.click()}>Import backup</button>
