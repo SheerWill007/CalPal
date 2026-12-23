@@ -7,7 +7,7 @@ import { dayIn, toUtc, transitions } from './tz'
 import type { Prefs } from './types'
 
 const iso = (s: string) => Date.parse(s)
-const prefs = (p: Partial<Prefs> = {}): Prefs => ({ accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: 'Asia/Kolkata', ...p })
+const prefs = (p: Partial<Prefs> = {}): Prefs => ({ accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: 'Asia/Kolkata', goal: 3, planned: null, wrapped: null, unlocked: [], nudge: false, nudgeAt: 1200, ...p })
 const on = { push: true }
 
 describe('time zones', () => {
@@ -46,6 +46,12 @@ describe('reminders', () => {
     const early = { ...t, time: 5 }
     expect(dueBetween([early], prefs({ lead: 30 }), on, iso('2026-12-21T18:00Z'), iso('2026-12-21T18:10Z'))).toHaveLength(1)
   })
+  it('nudges in the evening, only on devices that take pushes', () => {
+    const p = prefs({ nudge: true })
+    expect(nextDue([], p, on, iso('2026-12-22T10:00Z'))).toBe(iso('2026-12-22T14:30Z'))
+    expect(dueBetween([], p, on, iso('2026-12-22T14:29Z'), iso('2026-12-22T14:30Z')).map((d) => d.key)).toEqual(['nudge/2026-12-22'])
+    expect(nextDue([], p, { push: false }, 0)).toBeNull()
+  })
   it('schedules the morning email daily', () => {
     expect(nextDue([], prefs({ digest: true }), on, iso('2026-12-22T01:30Z'))).toBe(iso('2026-12-23T01:30Z'))
   })
@@ -53,7 +59,7 @@ describe('reminders', () => {
 
 describe('sync records', () => {
   it('round-trips and ignores key order', () => {
-    const d = { tasks: [blankTask({ id: 'a', title: 'A' })], projects: [{ id: 'p', name: 'P', hatch: 'diag' as const }], habits: [], sessions: [], notes: { '2026-12-22': 'hi' } }
+    const d = { tasks: [blankTask({ id: 'a', title: 'A' })], projects: [{ id: 'p', name: 'P', hatch: 'diag' as const }], habits: [], sessions: [], notes: { '2026-12-22': 'hi' }, blueprints: [{ id: 'b', name: 'Morning', hatch: 'dots' as const, lines: 'Stretch 7am' }] }
     const { prefs: p, ...back } = fromRecords(toRecords(d, prefs()))
     expect(back).toEqual(d)
     expect(p).toEqual(prefs())

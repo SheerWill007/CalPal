@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Plus, X } from 'lucide-react'
+import { Check, Minus, Plus, X } from 'lucide-react'
 import type { Key } from '../lib/date'
 import { play } from '../lib/extras'
 import { addLine } from '../lib/quick'
@@ -16,13 +16,16 @@ export const Dot = ({ id }: { id: string | null }) => {
 
 export function Tick({ occ }: { occ: Occ }) {
   const toggle = useStore((s) => s.toggle)
+  const project = useProject(occ.task.project)
+  const [just, setJust] = useState(false) // only a click earns the little burst, not opening the page
   return (
     <button
-      className="tick" role="checkbox" aria-checked={occ.done} aria-label={occ.task.title}
+      className={`tick c-${project?.hatch ?? 'none'}`} data-just={(just && occ.done) || undefined} role="checkbox" aria-checked={occ.done} aria-label={occ.task.title}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
         if (!occ.done && useStore.getState().settings.sound) play('tick')
+        setJust(!occ.done)
         toggle(occ)
       }}
     >
@@ -32,11 +35,11 @@ export function Tick({ occ }: { occ: Occ }) {
 }
 
 /** One line to add a task. "3pm", "friday" and "#work" are understood. */
-export function AddLine({ day, label = 'Add a task' }: { day: Key | null; label?: string }) {
+export function AddLine({ day, label = 'Add a task', said }: { day: Key | null; label?: string; said?: string }) {
   const [text, setText] = useState('')
   if (sharedToken) return null
   return (
-    <form className="add-line" onSubmit={(e) => { e.preventDefault(); if (addLine(text, day)) setText('') }}>
+    <form className="add-line" onSubmit={(e) => { e.preventDefault(); if (addLine(text, day, said)) setText('') }}>
       <Plus size={18} aria-hidden />
       <input value={text} placeholder={label} aria-label={label} enterKeyHint="done" onChange={(e) => setText(e.target.value)} />
     </form>
@@ -78,9 +81,19 @@ export const Switch = ({ label, on, onChange }: { label: string; on: boolean; on
   <button type="button" className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />
 )
 
+export const Stepper = ({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) => (
+  <span className="stepper" role="group" aria-label={label}>
+    <button type="button" aria-label="Less" disabled={value <= min} onClick={() => onChange(value - 1)}><Minus size={16} aria-hidden /></button>
+    <output aria-live="polite">{value}</output>
+    <button type="button" aria-label="More" disabled={value >= max} onClick={() => onChange(value + 1)}><Plus size={16} aria-hidden /></button>
+  </span>
+)
+
+/** A tower with its next storey on the way down. */
 export const Logo = () => (
-  <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
-    <path d="M4 18.500 16 25l12-6.500v3.500L16 28.500 4 22z" fill="var(--mark-side)" /><path d="M4 18.500 16 12l12 6.500L16 25z" fill="var(--mark)" />
-    <path d="M7 11 16 15.800 25 11v3.500l-9 4.800-9-4.800z" fill="var(--accent-side)" /><path d="M7 11l9-4.800L25 11l-9 4.800z" fill="var(--accent)" />
+  <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden>
+    <path d="M6 17.800 16 23.500V31L6 25.300z" fill="#2f49f5" /><path d="M26 17.800 16 23.500V31l10-5.700z" fill="#1d31b8" /><path d="M6 17.800 16 12l10 5.800-10 5.700z" fill="#8c9dff" />
+    <path d="M6 21.500l10 5.800 10-5.800" fill="none" stroke="#fff" strokeOpacity=".65" />
+    <path d="M6 7.600l10 5.800v3.700L6 11.300z" fill="#ffb31a" /><path d="M26 7.600l-10 5.800v3.700l10-5.800z" fill="#d98a00" /><path d="M6 7.600 16 1.800l10 5.800-10 5.800z" fill="#ffd884" />
   </svg>
 )

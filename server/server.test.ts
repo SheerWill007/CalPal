@@ -46,7 +46,7 @@ async function signIn(email: string) {
   expect(res.status).toBe(200)
   return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
 }
-const prefs = (p: Partial<Prefs> = {}): Prefs => ({ accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: 'Asia/Kolkata', ...p })
+const prefs = (p: Partial<Prefs> = {}): Prefs => ({ accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: 'Asia/Kolkata', goal: 3, planned: null, wrapped: null, unlocked: [], nudge: false, nudgeAt: 1200, ...p })
 const sync = async (cookie: string, cursor: number, changes: object[] = []) => (await call('/api/me/sync', { cookie, body: { cursor, changes } })).json()
 const put = (kind: string, id: string, data: object | null, base = 0) => ({ kind, id, data, base })
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
@@ -160,6 +160,23 @@ describe('reminders', () => {
     push.mockResolvedValue('gone')
     await call('/api/me/push/test', { method: 'POST', cookie: c })
     expect((await pool.query('select 1 from push_subs')).rowCount).toBe(0)
+  })
+  it('nudges once in the evening, and not when something is done', async () => {
+    const push = vi.spyOn(ticker.sender, 'push').mockResolvedValue('ok')
+    push.mockClear()
+    const soon = Date.now() + 3 * 6e4
+    const local = new Date(soon + 5.5 * 36e5).toISOString()
+    const nudgeAt = +local.slice(11, 13) * 60 + +local.slice(14, 16)
+    const day = local.slice(0, 10)
+    for (const [who, days] of [['quiet', []], ['busy', [day]]] as const) {
+      const c = await signIn(`${who}@example.com`)
+      await sync(c, 0, [put('prefs', 'prefs', prefs({ nudge: true, nudgeAt })), put('habit', 'h', { id: 'h', name: 'Read', days, pos: 0 })])
+      await call('/api/me/push', { cookie: c, body: { endpoint: `${ENDPOINT}-${who}`, keys: { p256dh: 'a', auth: 'b' } } })
+    }
+    await ticker.tick(soon)
+    expect(push.mock.calls.map(([s, p]) => [s.endpoint, p.title])).toEqual([[`${ENDPOINT}-quiet`, 'Your site is quiet today']])
+    await pool.query('delete from push_subs')
+    push.mockRestore()
   })
   it('emails the morning plan and honours one-click unsubscribe', async () => {
     const c = await signIn('mail@example.com')

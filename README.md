@@ -1,6 +1,6 @@
 # CalPal
 
-A simple calendar for your day.
+A planner that builds with you. Everything you finish adds a floor to the day’s tower.
 
 ```
 npm install
@@ -14,16 +14,19 @@ The app also runs without the server. Accounts simply stay hidden.
 
 ## What it does
 
-- **Calendar**: your month beside the day you pick. Also as a week, or in 3D, where fuller days stand taller.
-- **Today**: your hours, loose tasks, habits and notes.
+- **Today**: what is done, what comes next, and one suggested step. Finish something and the crane sets another floor in place.
+- **Plan my day** and **Wrap up**: three short steps in the morning, one in the evening.
+- **Calendar**: a month, a week, or a model of the month you can turn.
 - **Tasks**: everything still to do, in the order it comes up.
-- **Focus**: a timer that stacks one layer a minute.
+- **Focus**: a tower that gains a storey a minute, with rounds, breaks, background sound and a place to park stray thoughts.
+- **Progress**: a streak that forgives one missed day, your week against your goal, habits, your best hours and twelve milestones.
+- **Templates**: good days, saved to use again.
 - **One line to add anything**: `Lunch with Sam friday 1pm #work` or `Swim every thursday 7am`.
 
 With an account:
 
 - **Sync** across devices. Edits made offline on two devices are merged field by field.
-- **Reminders** when CalPal is closed, and an optional **morning email** (needs your own mail service), in your own time zone.
+- **Reminders** when CalPal is closed, an evening nudge if nothing is finished yet, and an optional **morning email** (needs your own mail service), in your own time zone.
 - **Calendar link** that keeps Google or Apple Calendar up to date.
 - **Sharing** of everything, one project or one day, with titles or as busy times only.
 
@@ -41,8 +44,9 @@ To deploy: copy `.env.example` to `.env.production` and fill it in, run `npx neo
 
 ## Design
 
-- One idea per screen, and one accent colour, kept for today and the main button.
-- Details such as repeats, steps and notes stay under "More" until wanted.
-- The system font on Apple devices, Inter elsewhere.
+- Technical drawing: thin lines, dimension marks, solid colour. No cartoons.
+- Projects bring the colour. The page itself is paper, ink and one blue.
+- Everything finished counts the same way: a task, a habit or 25 minutes of focus is one floor (`src/lib/build.ts`).
+- Drawings move while something happens, then come to rest. They go straight to the finished picture for people who prefer less motion.
 
-Colours and sizes are at the top of `src/styles.css`. The 3D drawing code is in `src/lib/iso.ts`.
+Colours and sizes are at the top of `src/styles.css`. The drawings are plain canvas, in `src/drawing/`: `iso.ts` is the projection, `parts.ts` the storeys and crane, and `site.ts`, `tower.ts`, `month.ts` and `week.ts` the four drawings.

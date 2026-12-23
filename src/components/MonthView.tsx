@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { addDays, fmt, monthKeys, sameMonth, today, type Key } from '../lib/date'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { addDays, fmt, fmtDur, monthKeys, sameMonth, today, type Key } from '../lib/date'
 import { sharedToken, useStore, useUI } from '../lib/store'
-import { occOn } from '../lib/tasks'
+import { load, occOn } from '../lib/tasks'
 import type { Occ } from '../lib/types'
-import { Dot } from './bits'
+import { Dot, useProject } from './bits'
 import { CalHeader } from './CalHeader'
 import { DayCard, TimerCard } from './DayCard'
 import { MonthModel } from './MonthModel'
@@ -15,11 +15,26 @@ export function MonthView() {
     <div className="page with-side">
       <section className="card cal">
         <CalHeader />
-        {model ? <MonthModel /> : <Grid date={date} />}
+        {model ? <Model date={date} /> : <Grid date={date} />}
       </section>
       <aside><DayCard />{!sharedToken && <TimerCard />}</aside>
     </div>
   )
+}
+
+/** Planned and finished tasks as storeys, taller for longer. */
+function Model({ date }: { date: Key }) {
+  const tasks = useStore((s) => s.tasks)
+  const projects = useStore((s) => s.projects)
+  const go = useUI((s) => s.go)
+  const day = useCallback((k: Key) => {
+    const occ = occOn(tasks, k)
+    return {
+      storeys: occ.map((o) => ({ hue: projects.find((p) => p.id === o.task.project)?.hatch ?? 'none' as const, h: Math.max(0.12, (o.task.dur / 30) * 0.17), done: o.done })),
+      note: `${fmt(k, { day: 'numeric', month: 'short' })}: ${occ.length ? `${occ.length} ${occ.length === 1 ? 'task' : 'tasks'}, ${fmtDur(load(occ))}` : 'free'}`,
+    }
+  }, [tasks, projects])
+  return <MonthModel month={date} day={day} chosen={date} onPick={(k) => go('month', k)} onOpen={(k) => go('day', k)} legend label={`${fmt(date, { month: 'long' })} as a model, one tower for each day. The Month view has the same tasks as a list.`} />
 }
 
 function Grid({ date }: { date: Key }) {
@@ -77,16 +92,21 @@ function Cell({ day, occ, room, out, chosen }: { day: Key; occ: Occ[]; room: num
         }}
       >{+day.slice(8)}</button>
       <div className="chips">
-        {shown.map((o) => (
-          <button
-            key={o.task.id} className="chip" data-done={o.done || undefined} data-solo={occ.length === 1 || undefined} title={o.task.title} draggable
-            onDragStart={(e) => { e.dataTransfer.setData('text/calpal', `${o.task.id}|${day}`); e.dataTransfer.effectAllowed = 'move' }}
-            onClick={(e) => { e.stopPropagation(); useUI.getState().edit(o) }}
-          ><Dot id={o.task.project} /><span>{o.task.title}</span></button>
-        ))}
+        {shown.map((o) => <Chip key={o.task.id} occ={o} solo={occ.length === 1} />)}
         {occ.length > room && <small>{occ.length - room} more</small>}
       </div>
       <div className="dots" aria-hidden>{occ.slice(0, 3).map((o) => <Dot key={o.task.id} id={o.task.project} />)}</div>
     </div>
+  )
+}
+
+function Chip({ occ: o, solo }: { occ: Occ; solo: boolean }) {
+  const project = useProject(o.task.project)
+  return (
+    <button
+      className={`chip c-${project?.hatch ?? 'none'}`} data-done={o.done || undefined} data-solo={solo || undefined} title={o.task.title} draggable
+      onDragStart={(e) => { e.dataTransfer.setData('text/calpal', `${o.task.id}|${o.date}`); e.dataTransfer.effectAllowed = 'move' }}
+      onClick={(e) => { e.stopPropagation(); useUI.getState().edit(o) }}
+    ><span>{o.task.title}</span></button>
   )
 }

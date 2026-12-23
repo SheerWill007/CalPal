@@ -4,7 +4,7 @@ import { fmtInline, isKey, today, type Key } from './date'
 import { sampleData } from './sample'
 import { blankTask, isDone, uid } from './tasks'
 import { localTz } from './tz'
-import type { Habit, Occ, Project, Session, Settings, Task, Timer } from './types'
+import type { Blueprint, Habit, Occ, Project, Session, Settings, Task, Timer } from './types'
 
 export interface Data {
   tasks: Task[]
@@ -12,6 +12,7 @@ export interface Data {
   habits: Habit[]
   sessions: Session[]
   notes: Record<Key, string>
+  blueprints: Blueprint[]
 }
 interface State extends Data {
   sample: boolean
@@ -37,9 +38,9 @@ const nowhere = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
 
 const settings: Settings = {
   theme: 'system', sound: true, notify: false,
-  accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: localTz(),
+  accent: 'orange', weekStart: 1, h24: true, lead: 0, digest: false, digestAt: 420, tz: localTz(), goal: 3, planned: null, wrapped: null, unlocked: [], nudge: false, nudgeAt: 1200, ambient: 'off',
 }
-const timer: Timer = { mode: 'focus', minutes: 25, endsAt: null, leftMs: 25 * 6e4, task: null }
+const timer: Timer = { mode: 'focus', minutes: 25, endsAt: null, leftMs: 25 * 6e4, task: null, round: 0, length: 25 }
 
 export const useStore = create<State>()(
   persist(
@@ -61,7 +62,7 @@ export const useStore = create<State>()(
         })
       }
       return {
-        ...(sharedToken ? { tasks: [], projects: [], habits: [], sessions: [], notes: {} } : sampleData()),
+        ...(sharedToken ? { tasks: [], projects: [], habits: [], sessions: [], notes: {}, blueprints: [] } : sampleData()),
         sample: !sharedToken,
         settings,
         timer,
@@ -86,7 +87,7 @@ export const useStore = create<State>()(
         toggle: ({ task, date }) => sharedToken ? undefined : set((s) => ({
           tasks: s.tasks.map((t) => {
             if (t.id !== task.id) return t
-            if (t.repeat === 'none') return { ...t, done: !t.done }
+            if (t.repeat === 'none') return { ...t, done: !t.done, doneAt: t.done ? null : today() }
             return { ...t, doneOn: t.doneOn.includes(date) ? t.doneOn.filter((d) => d !== date) : [...t.doneOn, date] }
           }),
         })),
@@ -107,22 +108,24 @@ export const useStore = create<State>()(
           set({ ...d, sample })
         },
         clearSample: () => {
-          const { tasks, projects, habits, sessions, notes } = get()
+          const { tasks, projects, habits, sessions, notes, blueprints } = get()
           get().replaceAll({
             tasks: tasks.filter((t) => !t.id.startsWith('sample-')),
             projects,
             habits: habits.filter((h) => !h.id.startsWith('sample-')),
             sessions: sessions.filter((s) => !s.id.startsWith('sample-')),
             notes,
+            blueprints,
           })
-          useUI.getState().toast('Sample cleared', () => get().replaceAll({ tasks, projects, habits, sessions, notes }, true))
+          set((s) => ({ settings: { ...s.settings, planned: null, wrapped: null, unlocked: [] } }))
+          useUI.getState().toast('Sample cleared', () => get().replaceAll({ tasks, projects, habits, sessions, notes, blueprints }, true))
         },
       }
     },
     {
       name: 'calpal',
-      version: 2,
-      // Version 2 has a shorter sample. Swap it in for anyone still looking at the old one.
+      version: 3,
+      // Later versions have a new sample. Swap it in for anyone still looking at an old one.
       migrate: (saved) => {
         const s = saved as State
         if (!s.sample || !s.tasks?.some((t) => t.id.startsWith('sample-'))) return s
@@ -134,7 +137,7 @@ export const useStore = create<State>()(
       // Settings added in later versions get their defaults.
       merge: (saved, fresh) => {
         const s = saved as Partial<State> | undefined
-        return { ...fresh, ...s, settings: { ...fresh.settings, ...s?.settings } }
+        return { ...fresh, ...s, settings: { ...fresh.settings, ...s?.settings }, timer: { ...fresh.timer, ...s?.timer } }
       },
     },
   ),
@@ -153,12 +156,13 @@ export function readBackup(text: string): Data {
     habits: Array.isArray(d.habits) ? d.habits : [],
     sessions: Array.isArray(d.sessions) ? d.sessions : [],
     notes: d.notes && typeof d.notes === 'object' ? d.notes : {},
+    blueprints: Array.isArray(d.blueprints) ? d.blueprints : [],
   }
 }
 
-export const VIEWS = ['month', 'week', 'day', 'board', 'focus'] as const
+export const VIEWS = ['day', 'month', 'week', 'board', 'focus', 'progress'] as const
 export type View = (typeof VIEWS)[number]
-interface Toast { id: string; text: string; undo?: () => void }
+interface Toast { id: string; text: string; undo?: () => void; milestone?: string }
 interface UI {
   view: View
   date: Key
@@ -168,13 +172,18 @@ interface UI {
   command: boolean
   settingsOpen: boolean
   accountOpen: boolean
-  /** the month as 3D blocks */
+  templatesOpen: boolean
+  /** the month as a site model, and today as hours instead of a list */
   model: boolean
+  hours: boolean
+  /** a guided step that is open, and the session that has just ended */
+  flow: { kind: 'plan' | 'wrap'; day: Key } | null
+  ended: { min: number; task: string | null } | null
   toasts: Toast[]
   go: (view: View, date?: Key) => void
   edit: (o: Pick<Occ, 'task' | 'date'> | Task) => unknown
   create: (p?: Partial<Task>) => unknown
-  toast: (text: string, undo?: () => void) => void
+  toast: (text: string, undo?: () => void, milestone?: string) => void
   dismiss: (id: string) => void
 }
 
@@ -184,7 +193,7 @@ const readHash = (): Partial<Pick<UI, 'view' | 'date'>> => {
 }
 
 export const useUI = create<UI>()((set, get) => ({
-  view: 'month',
+  view: 'day',
   date: today(),
   ...readHash(),
   hover: null,
@@ -192,16 +201,20 @@ export const useUI = create<UI>()((set, get) => ({
   command: false,
   settingsOpen: false,
   accountOpen: false,
+  templatesOpen: false,
   model: false,
+  hours: false,
+  flow: null,
+  ended: null,
   toasts: [],
   // Set at once: the address changes a moment later, and whatever is typed next must land on the new day.
   go: (view, date = get().date) => { set({ view, date }); location.hash = `${view}/${date}` },
   edit: (o) => sharedToken || set({ editor: 'task' in o ? { task: o.task, on: o.date, isNew: false } : { task: o, on: o.date, isNew: false } }),
   create: (p = {}) => sharedToken || set({ editor: { task: blankTask({ date: get().date, ...p }), on: null, isNew: true } }),
-  toast: (text, undo) => {
+  toast: (text, undo, milestone) => {
     const id = uid()
-    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, undo }] }))
-    setTimeout(() => get().dismiss(id), undo ? 7000 : 4000)
+    set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, undo, milestone }] }))
+    setTimeout(() => get().dismiss(id), undo || milestone ? 7000 : 4000)
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }))

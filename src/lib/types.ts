@@ -19,12 +19,16 @@ export interface Task {
   /** repeats only: dates completed, and dates removed from the series */
   doneOn: Key[]
   skip: Key[]
+  /** the day a one-off task was finished, which can differ from the day it was planned for */
+  doneAt: Key | null
 }
-export const HATCHES = ['diag', 'cross', 'dots', 'horiz', 'vert', 'grid', 'back', 'solid'] as const
-/** Named after the patterns projects first had. Each now stands for a colour, see styles.css. */
+/** Named after the patterns projects first had. Each now stands for a colour; palette.ts explains the order. */
+export const HATCHES = ['diag', 'dots', 'horiz', 'grid', 'solid', 'vert', 'cross', 'back'] as const
 export type Hatch = (typeof HATCHES)[number]
 export interface Project { id: string; name: string; hatch: Hatch }
-export interface Habit { id: string; name: string; days: Key[] }
+export interface Habit { id: string; name: string; days: Key[]; hatch?: Hatch }
+/** A set of tasks to use again, written one per line the way you would type them. */
+export interface Blueprint { id: string; name: string; hatch: Hatch; lines: string }
 export interface Session { id: string; at: number; min: number; task: string | null }
 /** Follows the person to every device, and tells the server when to send things. */
 export interface Prefs {
@@ -37,13 +41,26 @@ export interface Prefs {
   /** minutes from midnight */
   digestAt: number
   tz: string
+  /** floors to build each day */
+  goal: number
+  /** the last day that was planned, and the last one wrapped up */
+  planned: Key | null
+  wrapped: Key | null
+  /** milestones already celebrated */
+  unlocked: string[]
+  /** a push in the evening if nothing has been finished yet */
+  nudge: boolean
+  nudgeAt: number
 }
 /** Prefs plus what belongs to this device alone. */
 export interface Settings extends Prefs {
   theme: 'system' | 'light' | 'dark'
   sound: boolean
   notify: boolean
+  /** what plays while focusing */
+  ambient: Ambient
 }
+export type Ambient = 'off' | 'rain' | 'waves' | 'deep'
 export interface Timer {
   mode: 'focus' | 'break'
   minutes: number
@@ -51,6 +68,10 @@ export interface Timer {
   endsAt: number | null
   leftMs: number
   task: string | null
+  /** focus rounds finished today; every fourth earns a longer break */
+  round: number
+  /** the focus length to come back to after a break */
+  length: number
 }
 /** A task as it appears on one particular day. */
 export interface Occ { task: Task; date: Key; done: boolean }

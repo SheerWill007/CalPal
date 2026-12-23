@@ -1,66 +1,67 @@
-import { Check, Share } from 'lucide-react'
-import { fmt, fmtRelative, today } from '../lib/date'
-import { shareDay, useAccount } from '../lib/account'
+import { useMemo } from 'react'
+import { floorId, nextUp } from '../lib/build'
+import { fmtDur, nowMinutes, today, type Key } from '../lib/date'
+import { applyBlueprint } from '../lib/quick'
 import { sharedToken, useStore, useUI } from '../lib/store'
-import { occOn, streak } from '../lib/tasks'
-import { AddLine } from './bits'
-import { Period } from './CalHeader'
+import { load, occOn } from '../lib/tasks'
+import { AddLine, Seg } from './bits'
 import { Late } from './DayCard'
+import { Habits } from './Habits'
+import { Hero } from './Hero'
 import { Row } from './Row'
 import { TimeGrid } from './TimeGrid'
 
 export function DayView() {
   const date = useUI((s) => s.date)
-  const { tasks, habits, notes, toggleHabit, set } = useStore()
-  const online = useAccount((s) => s.state === 'in')
-  const loose = occOn(tasks, date).filter((o) => o.task.time === null)
-  const now = today()
-  const near = fmtRelative(date)
-  const named = ['Today', 'Tomorrow', 'Yesterday'].includes(near)
+  const hours = useUI((s) => s.hours)
+  const tasks = useStore((s) => s.tasks)
+  const blueprints = useStore((s) => s.blueprints)
+  const occ = useMemo(() => occOn(tasks, date), [tasks, date])
+  const loose = occ.filter((o) => o.task.time === null)
+  const next = date === today() ? nextUp(tasks, date, nowMinutes()) : null
+  const row = (o: (typeof occ)[number]) => <Row key={o.task.id} occ={o} next={!!next && floorId(next) === floorId(o)} />
 
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>{named ? near : fmt(date, { weekday: 'long' })} <span>{fmt(date, { ...(named && { weekday: 'long' }), day: 'numeric', month: 'long' })}</span></h1>
-        {!sharedToken && online && <button className="round" aria-label="Share this day" title="Share this day" onClick={() => shareDay(date)}><Share size={18} /></button>}
-        <Period />
-      </header>
-      {date === now && <Late />}
+      <Hero key={date} date={date} occ={occ} />
       <div className="day">
-        <section className="card"><TimeGrid dates={[date]} hour={64} key={date} /></section>
-        <aside>
-          <section className="card">
-            <h2>Any time</h2>
-            {loose.length > 0 && <ul>{loose.map((o) => <Row key={o.task.id} occ={o} />)}</ul>}
-            {loose.length === 0 && sharedToken && <p className="quiet">Nothing here.</p>}
-            <AddLine day={date} />
-          </section>
-          {!sharedToken && habits.length > 0 && (
-            <section className="card">
-              <h2>Habits</h2>
-              <div className="habits">
-                {habits.map((h) => {
-                  const run = streak(h.days, now)
-                  return (
-                    <button key={h.id} role="checkbox" aria-checked={h.days.includes(date)} disabled={date > now} onClick={() => toggleHabit(h.id, date)}>
-                      {h.days.includes(date) && <Check size={15} strokeWidth={2.6} aria-hidden />}{h.name}{run > 1 && <small>{run} days</small>}
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-          )}
-          {!sharedToken && (
-            <section className="card">
-              <h2><label htmlFor="note">Notes</label></h2>
-              <textarea id="note" key={date} rows={3} placeholder="Write something" value={notes[date] ?? ''} onChange={(e) => {
-                const { [date]: _, ...others } = notes
-                set({ notes: e.target.value ? { ...others, [date]: e.target.value } : others })
-              }} />
-            </section>
-          )}
-        </aside>
+        <section className="card plan">
+          <header className="card-head">
+            <h2>Plan</h2>
+            {occ.length > 0 && <span className="quiet">{fmtDur(load(occ))}</span>}
+            <Seg label="Show as" value={hours} options={[[false, 'List'], [true, 'Hours']]} onChange={(v) => useUI.setState({ hours: v })} />
+          </header>
+          {date === today() && <Late />}
+          {hours ? (
+            <>
+              {loose.length > 0 && <ul>{loose.map(row)}</ul>}
+              <TimeGrid dates={[date]} hour={60} key={date} />
+            </>
+          ) : occ.length > 0 && <ul>{occ.map(row)}</ul>}
+          {!occ.length && (sharedToken
+            ? <p className="quiet">Nothing here.</p>
+            : !hours && blueprints.length > 0 && (
+              <div className="start-with"><p className="quiet">Start with a template, or type your first task below.</p>
+                <div className="chips-row">{blueprints.slice(0, 4).map((b) => <button key={b.id} className={`tint c-${b.hatch}`} onClick={() => applyBlueprint(b, date)}>{b.name}</button>)}</div></div>
+            ))}
+          <AddLine day={date} label={occ.length ? 'Add a task' : 'Add a task, like “Call Sam 3pm 15m”'} />
+          {!sharedToken && occ.length > 0 && <button className="link" onClick={() => useUI.setState({ templatesOpen: true })}>Templates</button>}
+        </section>
+        {!sharedToken && <aside><Habits date={date} /><Notes date={date} /></aside>}
       </div>
     </div>
+  )
+}
+
+function Notes({ date }: { date: Key }) {
+  const { notes, set } = useStore()
+  return (
+    <section className="card">
+      <h2><label htmlFor="note">Notes</label></h2>
+      <textarea id="note" key={date} rows={3} placeholder="Write something" value={notes[date] ?? ''} onChange={(e) => {
+        const { [date]: _, ...others } = notes
+        set({ notes: e.target.value ? { ...others, [date]: e.target.value } : others })
+      }} />
+    </section>
   )
 }

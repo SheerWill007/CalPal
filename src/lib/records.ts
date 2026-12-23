@@ -1,14 +1,14 @@
 import type { Data } from './store'
 import { blankTask } from './tasks'
-import type { Habit, Prefs, Project, Session, Task } from './types'
+import type { Blueprint, Habit, Prefs, Project, Session, Task } from './types'
 
 /** Sync works on small records, so two devices only collide when they touch the same thing. */
-export const KINDS = ['task', 'project', 'habit', 'session', 'note', 'prefs'] as const
+export const KINDS = ['task', 'project', 'habit', 'session', 'note', 'blueprint', 'prefs'] as const
 export type Kind = (typeof KINDS)[number]
 export type Json = Record<string, unknown>
 export type Records = Map<string, Json>
 
-export const PREF_KEYS = ['accent', 'weekStart', 'h24', 'lead', 'digest', 'digestAt', 'tz'] as const
+export const PREF_KEYS = ['accent', 'weekStart', 'h24', 'lead', 'digest', 'digestAt', 'tz', 'goal', 'planned', 'wrapped', 'unlocked', 'nudge', 'nudgeAt'] as const
 export const pickPrefs = (s: Prefs) => Object.fromEntries(PREF_KEYS.map((k) => [k, s[k]])) as unknown as Prefs
 
 /** Same value, same string, whatever order the keys arrive in. */
@@ -25,6 +25,7 @@ export function toRecords(d: Data, prefs: Prefs): Records {
   d.tasks.forEach((t) => put('task', t.id, t))
   d.projects.forEach((p, pos) => put('project', p.id, { ...p, pos }))
   d.habits.forEach((h, pos) => put('habit', h.id, { ...h, pos }))
+  d.blueprints.forEach((b, pos) => put('blueprint', b.id, { ...b, pos }))
   d.sessions.forEach((s) => put('session', s.id, s))
   Object.entries(d.notes).forEach(([day, text]) => put('note', day, { text }))
   put('prefs', 'prefs', pickPrefs(prefs))
@@ -39,6 +40,7 @@ export function fromRecords(r: Records): Data & { prefs?: Prefs } {
     tasks: of<Task>('task').map((t) => ({ ...blankTask(), ...t })),
     projects: ordered<Project>('project'),
     habits: ordered<Habit>('habit'),
+    blueprints: ordered<Blueprint>('blueprint'),
     sessions: of<Session>('session').sort((a, b) => a.at - b.at),
     notes: Object.fromEntries([...r].filter(([k]) => k.startsWith('note/')).map(([k, v]) => [k.slice(5), (v as { text: string }).text])),
     prefs: r.get('prefs/prefs') as Prefs | undefined,

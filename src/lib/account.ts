@@ -3,7 +3,7 @@ import { api, ApiError } from './api'
 import { fmtInline, today } from './date'
 import { canon, fromRecords, merge, toRecords, type Json, type Kind } from './records'
 import { sharedToken, useStore, useUI } from './store'
-import { starterProjects } from './sample'
+import { starterBlueprints, starterProjects } from './sample'
 import { localTz } from './tz'
 
 export interface User { id: string; email: string; name: string }
@@ -123,7 +123,7 @@ function enter(user: User) {
   const memo = readMemo()
   if (memo?.user.id !== user.id) {
     // Another account's calendar must not end up in this one.
-    if (memo) useStore.getState().replaceAll({ tasks: [], projects: starterProjects, habits: [], sessions: [], notes: {} })
+    if (memo) useStore.getState().replaceAll({ tasks: [], projects: starterProjects, habits: [], sessions: [], notes: {}, blueprints: starterBlueprints })
     writeMemo({ user, cursor: 0, shadow: {} })
   }
   const s = useStore.getState()
@@ -137,7 +137,7 @@ function enter(user: User) {
 export async function startAccount() {
   if (sharedToken) return
   useStore.subscribe((s, p) => {
-    if (!receiving && useAccount.getState().state === 'in' && (s.tasks !== p.tasks || s.projects !== p.projects || s.habits !== p.habits || s.sessions !== p.sessions || s.notes !== p.notes || s.settings !== p.settings)) soon()
+    if (!receiving && useAccount.getState().state === 'in' && (s.tasks !== p.tasks || s.projects !== p.projects || s.habits !== p.habits || s.sessions !== p.sessions || s.notes !== p.notes || s.blueprints !== p.blueprints || s.settings !== p.settings)) soon()
   })
   window.addEventListener('online', () => soon(0))
   document.addEventListener('visibilitychange', () => { if (!document.hidden) soon(0) })
@@ -174,7 +174,7 @@ function forget() {
   localStorage.removeItem(MEMO)
   set({ state: 'out', user: null, push: false })
   useStore.getState().setSettings({ notify: false })
-  useStore.getState().replaceAll({ tasks: [], projects: starterProjects, habits: [], sessions: [], notes: {} })
+  useStore.getState().replaceAll({ tasks: [], projects: starterProjects, habits: [], sessions: [], notes: {}, blueprints: starterBlueprints })
 }
 /** Leaves nothing behind on this device. Everything stays in the account. */
 export async function signOut() {

@@ -5,7 +5,7 @@ export const uid = () => Math.random().toString(36).slice(2, 10)
 
 export const blankTask = (p: Partial<Task> = {}): Task => ({
   id: uid(), title: '', notes: '', date: null, time: null, dur: 60, project: null, flag: false,
-  repeat: 'none', steps: [], done: false, doneOn: [], skip: [], ...p,
+  repeat: 'none', steps: [], done: false, doneOn: [], skip: [], doneAt: null, ...p,
 })
 
 export function occursOn(t: Task, d: Key) {

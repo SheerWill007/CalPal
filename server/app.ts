@@ -90,7 +90,7 @@ app.get('/api/public/:token', async (c) => {
   // Built field by field, so notes, steps and anything added later stay private.
   const show = (x: Task): Task => ({
     id: x.id, title: busy ? 'Busy' : x.title, notes: '', date: x.date, time: x.time, dur: x.dur, project: busy ? null : x.project,
-    flag: false, repeat: x.repeat, steps: [], done: !busy && x.done, doneOn: busy ? [] : x.doneOn, skip: x.skip,
+    flag: false, repeat: x.repeat, steps: [], done: !busy && x.done, doneOn: busy ? [] : x.doneOn, skip: x.skip, doneAt: null,
   })
   const from = addDays(dayIn(Date.now(), prefs.tz), -62)
   const visible = s.scope === 'day'
@@ -108,7 +108,7 @@ app.get('/api/unsubscribe', (c) => {
   // A page with a button, because mail scanners open links by themselves.
   const ok = unsubscriber(c.req.query('t') ?? '')
   return c.html(layout(ok
-    ? '<p style="font-size:18px;margin:0 0 18px">Stop the morning email?</p><form method="post"><button style="background:#d13f0a;border-radius:20px;color:#fff;border:0;padding:12px 20px;font-size:15px;font-weight:bold;cursor:pointer">Stop these emails</button></form>'
+    ? '<p style="font-size:18px;margin:0 0 18px">Stop the morning email?</p><form method="post"><button style="background:#2f49f5;border-radius:10px;color:#fff;border:0;padding:12px 20px;font-size:15px;font-weight:bold;cursor:pointer">Stop these emails</button></form>'
     : '<p style="font-size:16px;margin:0">This link isn’t valid. You can turn the email off in your CalPal account.</p>'), ok ? 200 : 400)
 })
 app.post('/api/unsubscribe', async (c) => {

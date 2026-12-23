@@ -1,8 +1,10 @@
 import { createHmac } from 'node:crypto'
 import { sendNotification } from 'web-push'
+import { buildings, streakOf } from '../src/lib/build'
 import { fmtDur, fmtTime } from '../src/lib/date'
 import { dueBetween, type Due } from '../src/lib/due'
 import { load, occOn, overdue } from '../src/lib/tasks'
+import { dayIn } from '../src/lib/tz'
 import type { Prefs, Task } from '../src/lib/types'
 import { loadCalendar, reschedule } from './calendar'
 import { pool, tx } from './db'
@@ -61,9 +63,9 @@ async function digest(userId: string, date: string, tasks: Task[], prefs: Prefs)
     text: [head, '', ...occ.map((o) => `${when(o.task)}  ${o.task.title}`), ...(more ? ['', more] : []), '', link, '', `Stop these emails: ${off}`].join('\n'),
     html: layout(
       `<p style="margin:0 0 16px;font-size:24px;font-weight:bold">${head}</p><table style="width:100%;border-collapse:collapse;font-size:15px">${occ.map((o) =>
-        `<tr><td style="border-top:1px solid #e2e2e7;padding:9px 12px 9px 0;white-space:nowrap;color:#6e6e73">${when(o.task)}</td><td style="border-top:1px solid #e2e2e7;padding:9px 0;width:100%">${html(o.task.title)}</td></tr>`).join('')}</table>${
-        more ? `<p style="margin:16px 0 0;font-size:15px">${more}</p>` : ''}<p style="margin:22px 0 0"><a href="${link}" style="display:inline-block;background:#d13f0a;border-radius:18px;color:#fff;padding:11px 20px;text-decoration:none;font-weight:bold;font-size:15px">Open today</a></p>`,
-      `You asked for this each morning. <a href="${off}" style="color:#6e6e73">Stop these emails</a>`),
+        `<tr><td style="border-top:1px solid #dce2ee;padding:9px 12px 9px 0;white-space:nowrap;color:#586482">${when(o.task)}</td><td style="border-top:1px solid #dce2ee;padding:9px 0;width:100%">${html(o.task.title)}</td></tr>`).join('')}</table>${
+        more ? `<p style="margin:16px 0 0;font-size:15px">${more}</p>` : ''}<p style="margin:22px 0 0"><a href="${link}" style="display:inline-block;background:#2f49f5;border-radius:18px;color:#fff;padding:11px 20px;text-decoration:none;font-weight:bold;font-size:15px">Open today</a></p>`,
+      `You asked for this each morning. <a href="${off}" style="color:#586482">Stop these emails</a>`),
     headers: { 'List-Unsubscribe': `<${off}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   })
 }
@@ -73,6 +75,12 @@ async function deliver(userId: string, d: Due, tasks: Task[], prefs: Prefs) {
   const claimed = await pool.query('insert into sent (user_id, key) values ($1, $2) on conflict do nothing', [userId, d.key])
   if (!claimed.rowCount) return 0
   if (d.kind === 'digest') { if (!mailReady()) return 0; await digest(userId, d.date, tasks, prefs); return 1 }
+  if (d.kind === 'nudge') {
+    const built = buildings(await loadCalendar(userId, pool, ['task', 'project', 'habit', 'session']), (ms) => dayIn(ms, prefs.tz))
+    if (built.has(d.date)) return 0 // something was finished today, so leave them in peace
+    const run = streakOf(built, d.date).now
+    return pushTo(userId, { title: run > 1 ? `Keep your ${run}-day streak` : 'Your site is quiet today', body: 'One small thing is enough to build a floor.', url: `/#day/${d.date}`, tag: 'nudge' })
+  }
   const t = d.task!
   const at = fmtTime(t.time!, prefs.h24)
   return pushTo(userId, { title: t.title, body: prefs.lead ? `At ${at}, in ${fmtDur(prefs.lead)}` : `Now, until ${fmtTime(t.time! + t.dur, prefs.h24)}`, url: `/#day/${d.date}`, tag: d.key })

@@ -3,7 +3,7 @@ import { isDone, occursOn } from './tasks'
 import { dayIn, toUtc } from './tz'
 import type { Prefs, Task } from './types'
 
-export interface Due { at: number; key: string; kind: 'task' | 'digest'; date: Key; task?: Task }
+export interface Due { at: number; key: string; kind: 'task' | 'digest' | 'nudge'; date: Key; task?: Task }
 type Want = { push: boolean }
 
 const live = (t: Task) => t.date !== null && t.time !== null
@@ -14,6 +14,7 @@ export function dueBetween(tasks: Task[], p: Prefs, want: Want, from: number, to
   const last = addDays(dayIn(to + p.lead * 6e4, p.tz), 0)
   for (let d = dayIn(from, p.tz); d <= last; d = addDays(d, 1)) {
     if (p.digest) out.push({ at: toUtc(d, p.digestAt, p.tz), key: `digest/${d}`, kind: 'digest', date: d })
+    if (want.push && p.nudge) out.push({ at: toUtc(d, p.nudgeAt, p.tz), key: `nudge/${d}`, kind: 'nudge', date: d })
     if (want.push) for (const t of tasks)
       if (live(t) && occursOn(t, d) && !isDone(t, d)) {
         const at = toUtc(d, t.time!, p.tz) - p.lead * 6e4
@@ -28,9 +29,12 @@ export function dueBetween(tasks: Task[], p: Prefs, want: Want, from: number, to
 export function nextDue(tasks: Task[], p: Prefs, want: Want, after: number): number | null {
   let best = Infinity
   const start = dayIn(after, p.tz)
-  if (p.digest) for (let i = 0; i < 3; i++) {
-    const at = toUtc(addDays(start, i), p.digestAt, p.tz)
-    if (at > after) { best = at; break }
+  for (const time of [p.digest && p.digestAt, want.push && p.nudge && p.nudgeAt]) {
+    if (time === false) continue
+    for (let i = 0; i < 3; i++) {
+      const at = toUtc(addDays(start, i), time, p.tz)
+      if (at > after) { best = Math.min(best, at); break }
+    }
   }
   if (want.push) for (const t of tasks) {
     if (!live(t)) continue
