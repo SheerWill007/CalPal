@@ -3,7 +3,7 @@ import { fmt, fmtDur, fmtTime, nowMinutes, today, type Key } from '../lib/date'
 import { sharedToken, useStore, useUI } from '../lib/store'
 import { lanes, occOn } from '../lib/tasks'
 import type { Occ } from '../lib/types'
-import { Swatch, Tick, useHatch, useProjectName } from './bits'
+import { Tick, useProject } from './bits'
 
 type Mode = 'create' | 'move' | 'size'
 interface Drag { mode: Mode; occ?: Occ; date: Key; start: number; dur: number; grab: number; x: number; y: number; live: boolean }
@@ -95,7 +95,7 @@ export function TimeGrid({ dates, hour }: { dates: Key[]; hour: number }) {
   return (
     <div className="tg" ref={scroller} data-dragging={drag?.mode}>
       <div className="tg-in" style={{ height: hour * 24, '--hour': `${hour}px` } as React.CSSProperties}>
-        <div className="tg-hours mono" aria-hidden>
+        <div className="tg-hours" aria-hidden>
           {Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: (i + 1) * hour }}>{fmtTime((i + 1) * 60, h24)}</span>)}
         </div>
         <div className="tg-cols" ref={cols}>
@@ -136,10 +136,10 @@ export function TimeGrid({ dates, hour }: { dates: Key[]; hour: number }) {
                 {drag?.live && drag.date === d && (
                   <div className="draft" style={{ top: drag.start * px, height: drag.dur * px }}>
                     <b>{drag.occ?.task.title ?? 'New task'}</b>
-                    <span className="mono">{fmtTime(drag.start, h24)}–{fmtTime(drag.start + drag.dur, h24)} · {fmtDur(drag.dur)}</span>
+                    <span>{fmtTime(drag.start, h24)}–{fmtTime(drag.start + drag.dur, h24)} · {fmtDur(drag.dur)}</span>
                   </div>
                 )}
-                {d === today() && <div className="now" style={{ top: now * px }}><span className="mono">{fmtTime(now, h24)}</span></div>}
+                {d === today() && <div className="now" style={{ top: now * px }} aria-hidden />}
               </div>
             )
           })}
@@ -155,8 +155,7 @@ function Block({ occ, px, lane, of, ghost, begin, open }: {
 }) {
   const { task, done } = occ
   const h24 = useStore((s) => s.settings.h24)
-  const hatch = useHatch(task.project)
-  const project = useProjectName(task.project)
+  const project = useProject(task.project)
   const height = Math.max(task.dur * px, 22)
   const nudge = (e: React.KeyboardEvent) => {
     const n = { ArrowUp: -SNAP, ArrowDown: SNAP }[e.key]
@@ -166,20 +165,18 @@ function Block({ occ, px, lane, of, ghost, begin, open }: {
   }
   return (
     <div
-      className="block"
+      className={`block c-${project?.hatch ?? 'none'}`}
       data-done={done || undefined}
       data-ghost={ghost || undefined}
       data-size={height < 40 ? 's' : height < 58 ? 'm' : 'l'}
       style={{ top: task.time! * px, height, left: `${(lane / of) * 100}%`, width: `${100 / of}%` }}
       onPointerDown={(e) => begin(e, 'move', occ)}
     >
-      <Swatch hatch={hatch} />
       <Tick occ={occ} />
       <button className="block-body" onClick={open} onKeyDown={nudge}>
-        <span className="block-title">{task.flag && <i className="flag" aria-label="Priority" />}{task.title}</span>
+        <span className="block-title">{task.flag && <b className="bang" aria-label="Important">!</b>}{task.title}</span>
         <span className="block-meta">
-          {fmtTime(task.time!, h24)}–{fmtTime(task.time! + task.dur, h24)}{project && `, ${project}`}
-          {task.steps.length > 0 && `, ${task.steps.filter((s) => s.done).length}/${task.steps.length} steps`}
+          {fmtTime(task.time!, h24)}–{fmtTime(task.time! + task.dur, h24)}
         </span>
       </button>
       <i className="grip" onPointerDown={(e) => begin(e, 'size', occ)} aria-hidden />

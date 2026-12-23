@@ -62,14 +62,6 @@ export function box(ctx: CanvasRenderingContext2D, c: Cam, x0: number, y0: numbe
   ctx.stroke()
 }
 
-/** A horizontal line wrapped around the visible sides at height z. */
-export function band(ctx: CanvasRenderingContext2D, c: Cam, x0: number, y0: number, x1: number, y1: number, z: number) {
-  for (const { a, b } of sides(c, x0, y0, x1, y1)) {
-    path(ctx, [project(c, ...a, z), project(c, ...b, z)], false)
-    ctx.stroke()
-  }
-}
-
 /** Text lying flat on the ground, reading along x. */
 export function groundText(ctx: CanvasRenderingContext2D, c: Cam, dpr: number, text: string, x: number, y: number, size: number) {
   const o = project(c, x, y)
@@ -78,59 +70,17 @@ export function groundText(ctx: CanvasRenderingContext2D, c: Cam, dpr: number, t
   const k = (size / 40) * dpr
   ctx.save()
   ctx.setTransform((ex[0] - o[0]) * k, (ex[1] - o[1]) * k, (ey[0] - o[0]) * k, (ey[1] - o[1]) * k, o[0] * dpr, o[1] * dpr)
-  ctx.font = '600 40px "Archivo Variable", sans-serif'
+  ctx.font = `600 40px ${FONT}`
   ctx.fillText(text, 0, 0)
   ctx.restore()
 }
 
-export interface CraneSpec { x: number; y: number; h: number; jib: number; turn: number; reach: number; hook: number; back?: number }
-/** Tower crane as line work. Returns where the hook ends, in world units. */
-export function crane(ctx: CanvasRenderingContext2D, c: Cam, { x, y, h, jib, turn, reach, hook, back: tail = 0.34 }: CraneSpec, color: string, unit: number) {
-  const dx = Math.cos(turn)
-  const dy = Math.sin(turn)
-  const w = unit * 0.28
-  const line = (...p: [number, number, number][]) => { path(ctx, p.map((q) => project(c, ...q)), false); ctx.stroke() }
-  ctx.strokeStyle = color
-  ctx.lineWidth = 1.1
-  // mast: two rails with lacing
-  const px = Math.cos(c.yaw) * w
-  const py = -Math.sin(c.yaw) * w
-  line([x - px, y - py, 0], [x - px, y - py, h])
-  line([x + px, y + py, 0], [x + px, y + py, h])
-  const n = Math.max(3, Math.round(h / (unit * 0.75)))
-  const lace: [number, number, number][] = Array.from({ length: n + 1 }, (_, i) => [x + (i % 2 ? px : -px), y + (i % 2 ? py : -py), (h * i) / n])
-  line(...lace)
-  // jib, counter-jib, apex and ties
-  const t = h + unit * 0.45
-  const back = -jib * tail
-  const apex: [number, number, number] = [x, y, h + unit * 1.5]
-  const at = (r: number, z: number): [number, number, number] => [x + dx * r, y + dy * r, z]
-  line(at(back, h), at(jib, h))
-  line(at(0, t), at(jib, h))
-  const m = Math.max(4, Math.round(jib / (unit * 0.7)))
-  line(...Array.from({ length: m + 1 }, (_, i): [number, number, number] => {
-    const f = i / m
-    return at(jib * f, i % 2 ? h : h + (t - h) * (1 - f))
-  }))
-  line(apex, at(back, h))
-  line(apex, at(jib * 0.72, h + (t - h) * 0.28))
-  line([x, y, h], apex)
-  // counterweight and cable
-  ctx.lineWidth = unit * c.scale * 0.42
-  line(at(back, h - unit * 0.3), at(back * 0.72, h - unit * 0.3))
-  ctx.lineWidth = 1
-  line(at(reach, h), at(reach, hook))
-  return at(reach, hook)
-}
-
-export interface Ink { paper: string; side: string; shade: string; ink: string; line: string; faint: string; accent: string; accentSide: string; accentText: string; onInk: string }
-export function readInk(): Ink {
+export interface Paint { top: string; left: string; right: string; edge: string }
+export function readPaint(): Record<'plan' | 'done' | 'hot' | 'ground', Paint> & { text: string; soft: string; line: string; card: string } {
   const s = getComputedStyle(document.documentElement)
   const v = (n: string) => s.getPropertyValue(n).trim()
-  return {
-    paper: v('--raised'), side: v('--side'), shade: v('--shade'), ink: v('--ink'), line: v('--line'), faint: v('--faint'),
-    accent: v('--accent'), accentSide: v('--accent-side'), accentText: v('--accent-text'), onInk: v('--paper'),
-  }
+  const of = (n: string) => ({ top: v(`--${n}-1`), left: v(`--${n}-2`), right: v(`--${n}-3`), edge: v(`--${n}-4`) })
+  return { plan: of('plan'), done: of('done'), hot: of('hot'), ground: of('ground'), text: v('--ink'), soft: v('--soft'), line: v('--line-solid'), card: v('--card') }
 }
 
 /** Sizes a canvas to its box at device resolution. */
@@ -148,4 +98,4 @@ export function fitCanvas(cv: HTMLCanvasElement) {
   return { ctx, w, h, dpr }
 }
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-export const MONO = '"Martian Mono Variable", ui-monospace, monospace'
+export const FONT = '-apple-system, BlinkMacSystemFont, "Inter Variable", system-ui, sans-serif'

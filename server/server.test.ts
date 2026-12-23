@@ -74,6 +74,32 @@ describe('sign-in', () => {
   })
 })
 
+it('signs in with codes Neon sends when there is no mail service', async () => {
+  process.env.DEV_MAIL = ''
+  process.env.NEON_AUTH_BASE_URL = 'https://auth.neon.test/neondb/auth'
+  const neon = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const b = JSON.parse(String(init?.body))
+    const bad = String(url).endsWith('/sign-in/email-otp') && b.otp !== '123456'
+    return new Response('{}', { status: bad ? 400 : 200, headers: { 'set-cookie': 'there=1; Path=/' } })
+  })
+  try {
+    await pool.query('delete from "rateLimit"')
+    expect(await (await call('/api/config')).json()).toMatchObject({ email: true, digest: false })
+    const email = 'neon@example.com'
+    expect((await call('/api/auth/email-otp/send-verification-otp', { body: { email } })).status).toBe(200)
+    expect(new Headers(neon.mock.calls[0][1]?.headers).get('origin')).toBe(APP)
+    expect((await call('/api/auth/sign-in/email-otp', { body: { email, otp: '000000' } })).status).toBe(400)
+    const res = await call('/api/auth/sign-in/email-otp', { body: { email, otp: '123456' } })
+    expect(res.status).toBe(200)
+    const cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+    expect((await call('/api/me/links', { cookie })).status).toBe(200)
+  } finally {
+    neon.mockRestore()
+    process.env.DEV_MAIL = '1'
+    delete process.env.NEON_AUTH_BASE_URL
+  }
+})
+
 describe('sync', () => {
   it('shares changes between devices and hands back conflicts', async () => {
     const c = await signIn('sync@example.com')

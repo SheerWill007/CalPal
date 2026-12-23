@@ -18,7 +18,7 @@ export async function sendMail(m: Mail) {
 }
 
 export const html = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-export const layout = (body: string, foot = '') => `<!doctype html><html><body style="margin:0;background:#ebece8;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#20262b">
-<div style="max-width:480px;margin:0 auto;background:#f8f8f5;border:1px solid #20262b;padding:28px">
-<p style="margin:0 0 22px;font-size:18px;font-weight:bold"><span style="display:inline-block;width:12px;height:12px;background:#ff5a2a;margin-right:9px"></span>CalPal</p>
-${body}</div>${foot ? `<p style="max-width:480px;margin:16px auto 0;font-size:13px;color:#535b60">${foot}</p>` : ''}</body></html>`
+export const layout = (body: string, foot = '') => `<!doctype html><html><body style="margin:0;background:#f5f5f7;padding:32px 16px;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1d1d1f">
+<div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:20px;padding:30px">
+<p style="margin:0 0 22px;font-size:18px;font-weight:bold"><span style="display:inline-block;width:12px;height:12px;border-radius:4px;background:#ff5a26;margin-right:9px"></span>CalPal</p>
+${body}</div>${foot ? `<p style="max-width:480px;margin:16px auto 0;font-size:13px;color:#6e6e73">${foot}</p>` : ''}</body></html>`

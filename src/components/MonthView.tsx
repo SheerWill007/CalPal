@@ -1,75 +1,59 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
-import { addDays, fmt, fmtDur, fmtTime, monthKeys, sameMonth, today, type Key } from '../lib/date'
-import { useStore, useUI } from '../lib/store'
-import { load, occOn } from '../lib/tasks'
+import { addDays, fmt, monthKeys, sameMonth, today, type Key } from '../lib/date'
+import { sharedToken, useStore, useUI } from '../lib/store'
+import { occOn } from '../lib/tasks'
 import type { Occ } from '../lib/types'
+import { Dot } from './bits'
+import { CalHeader } from './CalHeader'
+import { DayCard, TimerCard } from './DayCard'
 import { MonthModel } from './MonthModel'
-import { Period } from './Period'
-import { Swatch, useHatch } from './bits'
 
 export function MonthView() {
   const date = useUI((s) => s.date)
-  const tasks = useStore((s) => s.tasks)
-  const weekStart = useStore((s) => s.settings.weekStart)
-  const keys = useMemo(() => monthKeys(date, weekStart), [date, weekStart])
-  const days = useMemo(() => keys.map((k) => ({ key: k, occ: occOn(tasks, k) })), [keys, tasks])
-  const inMonth = days.filter((d) => sameMonth(d.key, date))
-  const all = inMonth.flatMap((d) => d.occ)
-  const doneMins = load(all.filter((o) => o.done))
-  const mins = load(all)
-
-  // As many tasks per day as the cells have height for.
-  const grid = useRef<HTMLElement>(null)
-  const [room, setRoom] = useState(3)
-  const rows = keys.length / 7
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setRoom(Math.max(2, Math.floor(((e.contentRect.height - 34) / rows - 40) / 22))))
-    ro.observe(grid.current!)
-    return () => ro.disconnect()
-  }, [rows])
-
+  const model = useUI((s) => s.model)
   return (
-    <div className="month">
-      <section className="month-side">
-        <header className="title-cell">
-          <p className="mono">{date.slice(0, 4)}</p>
-          <h1 className="display">{fmt(date, { month: 'long' })}</h1>
-          <Period />
-        </header>
-        <MonthModel />
-        <dl className="facts">
-          <div><dt>Planned</dt><dd>{mins < 600 ? fmtDur(mins) : `${Math.round(mins / 60)}h`}</dd></div>
-          <div><dt>Built</dt><dd>{mins ? Math.round((doneMins / mins) * 100) : 0}%</dd></div>
-          <div><dt>Free days</dt><dd>{inMonth.filter((d) => !d.occ.length).length}</dd></div>
-        </dl>
+    <div className="page with-side">
+      <section className="card cal">
+        <CalHeader />
+        {model ? <MonthModel /> : <Grid date={date} />}
       </section>
-      <section ref={grid} className="month-grid" aria-label={fmt(date, { month: 'long', year: 'numeric' })} style={{ gridTemplateRows: `auto repeat(${keys.length / 7}, minmax(var(--cell-min), 1fr))` }}>
-        {keys.slice(0, 7).map((k) => <div key={k} className="wd mono">{fmt(k, { weekday: 'short' })}</div>)}
-        {days.map((d) => <DayCell key={d.key} day={d.key} occ={d.occ} room={room} out={!sameMonth(d.key, date)} />)}
-      </section>
+      <aside><DayCard />{!sharedToken && <TimerCard />}</aside>
     </div>
   )
 }
 
-function DayCell({ day, occ, out, room }: { day: Key; occ: Occ[]; out: boolean; room: number }) {
-  const hover = useUI((s) => s.hover === day)
-  const { go, create } = useUI.getState()
-  const [over, setOver] = useState(false)
-  const isToday = day === today()
-  const mins = load(occ)
-  const shown = occ.length > room ? occ.slice(0, room - 1) : occ
+function Grid({ date }: { date: Key }) {
+  const tasks = useStore((s) => s.tasks)
+  const weekStart = useStore((s) => s.settings.weekStart)
+  const month = date.slice(0, 7)
+  const keys = useMemo(() => monthKeys(`${month}-01`, weekStart), [month, weekStart])
+  const days = useMemo(() => keys.map((k) => ({ day: k, occ: occOn(tasks, k) })), [keys, tasks])
+  const rows = keys.length / 7
+  const ref = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(2)
+  useEffect(() => { // two titles where they fit, one where they don't
+    const ro = new ResizeObserver(([e]) => setRoom((e.contentRect.height - 30) / rows > 98 ? 2 : 1))
+    ro.observe(ref.current!)
+    return () => ro.disconnect()
+  }, [rows])
+  return (
+    <div ref={ref} className="grid" role="group" aria-label={fmt(date, { month: 'long', year: 'numeric' })} style={{ gridTemplateRows: `30px repeat(${rows}, minmax(var(--cell), 1fr))` }}>
+      {keys.slice(0, 7).map((k) => <span key={k} className="wd">{fmt(k, { weekday: 'short' })}</span>)}
+      {days.map((d) => <Cell key={d.day} {...d} room={room} out={!sameMonth(d.day, date)} chosen={d.day === date} />)}
+    </div>
+  )
+}
 
+function Cell({ day, occ, room, out, chosen }: { day: Key; occ: Occ[]; room: number; out: boolean; chosen: boolean }) {
+  const go = useUI((s) => s.go)
+  const [over, setOver] = useState(false)
+  // Unfinished first, since that is what you still have to act on.
+  const shown = [...occ].sort((a, b) => Number(a.done) - Number(b.done)).slice(0, room)
   return (
     <div
-      className="cell"
-      data-out={out || undefined}
-      data-today={isToday || undefined}
-      data-hover={hover || undefined}
-      data-over={over || undefined}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') useUI.setState({ hover: day }) }}
-      onPointerLeave={() => useUI.setState({ hover: null })}
-      onClick={() => go('day', day)}
+      className="cell" data-out={out || undefined} data-chosen={chosen || undefined} data-today={day === today() || undefined} data-over={over || undefined}
+      onClick={() => go('month', day)}
+      onDoubleClick={() => go('day', day)}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('text/calpal')) { e.preventDefault(); setOver(true) } }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
@@ -79,50 +63,30 @@ function DayCell({ day, occ, out, room }: { day: Key; occ: Occ[]; out: boolean; 
         if (task && from !== day) useStore.getState().patchOcc({ task, date: from }, { date: day })
       }}
     >
-      <div className="cell-head">
-        <button
-          className="num"
-          data-day={day}
-          aria-label={`${fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${occ.length ? `${occ.length} ${occ.length === 1 ? 'task' : 'tasks'}, ${fmtDur(mins)}` : 'free'}`}
-          onClick={(e) => { e.stopPropagation(); go('day', day) }}
-          onKeyDown={(e) => {
-            const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
-            if (!n) return
-            e.preventDefault()
-            e.stopPropagation()
-            document.querySelector<HTMLElement>(`[data-day="${addDays(day, n)}"]`)?.focus()
-          }}
-        >
-          {+day.slice(8)}
-        </button>
-        {mins > 0 && <span className="mins mono">{fmtDur(mins)}</span>}
-        <button className="add" aria-label={`Add a task on ${fmt(day, { day: 'numeric', month: 'long' })}`} onClick={(e) => { e.stopPropagation(); create({ date: day }) }}><Plus size={15} /></button>
-      </div>
+      <button
+        className="num" data-day={day} aria-current={day === today() ? 'date' : undefined} aria-pressed={chosen}
+        aria-label={`${fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${occ.length ? `${occ.length} ${occ.length === 1 ? 'task' : 'tasks'}` : 'free'}`}
+        onKeyDown={(e) => {
+          const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
+          if (!n) return
+          e.preventDefault()
+          e.stopPropagation()
+          const to = addDays(day, n)
+          go('month', to)
+          setTimeout(() => document.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus(), 30)
+        }}
+      >{+day.slice(8)}</button>
       <div className="chips">
-        {shown.map((o) => <Chip key={o.task.id} occ={o} />)}
-        {occ.length > shown.length && <span className="more">{occ.length - shown.length} more</span>}
+        {shown.map((o) => (
+          <button
+            key={o.task.id} className="chip" data-done={o.done || undefined} data-solo={occ.length === 1 || undefined} title={o.task.title} draggable
+            onDragStart={(e) => { e.dataTransfer.setData('text/calpal', `${o.task.id}|${day}`); e.dataTransfer.effectAllowed = 'move' }}
+            onClick={(e) => { e.stopPropagation(); useUI.getState().edit(o) }}
+          ><Dot id={o.task.project} /><span>{o.task.title}</span></button>
+        ))}
+        {occ.length > room && <small>{occ.length - room} more</small>}
       </div>
-      <div className="bars" aria-hidden>{occ.slice(0, 5).map((o) => <i key={o.task.id} data-done={o.done || undefined} />)}</div>
+      <div className="dots" aria-hidden>{occ.slice(0, 3).map((o) => <Dot key={o.task.id} id={o.task.project} />)}</div>
     </div>
-  )
-}
-
-function Chip({ occ }: { occ: Occ }) {
-  const { task, date, done } = occ
-  const h24 = useStore((s) => s.settings.h24)
-  const hatch = useHatch(task.project)
-  return (
-    <button
-      className="chip"
-      data-done={done || undefined}
-      draggable
-      title={task.title}
-      onDragStart={(e) => { e.dataTransfer.setData('text/calpal', `${task.id}|${date}`); e.dataTransfer.effectAllowed = 'move' }}
-      onClick={(e) => { e.stopPropagation(); useUI.getState().edit(occ) }}
-    >
-      <Swatch hatch={hatch} />
-      <span className="chip-title">{task.title}</span>
-      {task.time !== null && <time>{fmtTime(task.time, h24)}</time>}
-    </button>
   )
 }

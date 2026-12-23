@@ -5,6 +5,7 @@ const optional = (k: string) => ({ value: process.env[k], required: false as con
 
 /** The server on Neon. `npm run deploy:api` applies this, with secrets read from .env.production. */
 export default defineConfig({
+  auth: true, // emails sign-in codes until RESEND_API_KEY is set
   buckets: { calpal: { access: 'private' } },
   functions: {
     api: {

@@ -121,7 +121,15 @@ export const useStore = create<State>()(
     },
     {
       name: 'calpal',
-      version: 1,
+      version: 2,
+      // Version 2 has a shorter sample. Swap it in for anyone still looking at the old one.
+      migrate: (saved) => {
+        const s = saved as State
+        if (!s.sample || !s.tasks?.some((t) => t.id.startsWith('sample-'))) return s
+        const fresh = sampleData()
+        const own = s.tasks.filter((t) => !t.id.startsWith('sample-'))
+        return { ...s, ...fresh, tasks: [...fresh.tasks, ...own], projects: [...fresh.projects, ...s.projects.filter((p) => own.some((t) => t.project === p.id))] }
+      },
       storage: createJSONStorage(() => (sharedToken ? nowhere : localStorage)),
       // Settings added in later versions get their defaults.
       merge: (saved, fresh) => {
@@ -160,6 +168,8 @@ interface UI {
   command: boolean
   settingsOpen: boolean
   accountOpen: boolean
+  /** the month as 3D blocks */
+  model: boolean
   toasts: Toast[]
   go: (view: View, date?: Key) => void
   edit: (o: Pick<Occ, 'task' | 'date'> | Task) => unknown
@@ -182,8 +192,10 @@ export const useUI = create<UI>()((set, get) => ({
   command: false,
   settingsOpen: false,
   accountOpen: false,
+  model: false,
   toasts: [],
-  go: (view, date = get().date) => { location.hash = `${view}/${date}` },
+  // Set at once: the address changes a moment later, and whatever is typed next must land on the new day.
+  go: (view, date = get().date) => { set({ view, date }); location.hash = `${view}/${date}` },
   edit: (o) => sharedToken || set({ editor: 'task' in o ? { task: o.task, on: o.date, isNew: false } : { task: o, on: o.date, isNew: false } }),
   create: (p = {}) => sharedToken || set({ editor: { task: blankTask({ date: get().date, ...p }), on: null, isNew: true } }),
   toast: (text, undo) => {

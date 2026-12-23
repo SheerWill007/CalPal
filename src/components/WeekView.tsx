@@ -1,70 +1,51 @@
-import { Plus } from 'lucide-react'
-import { fmt, fmtDur, sameMonth, today, weekKeys } from '../lib/date'
+import { fmt, today, weekKeys } from '../lib/date'
 import { useStore, useUI } from '../lib/store'
-import { load, occOn } from '../lib/tasks'
-import { Period } from './Period'
+import { occOn } from '../lib/tasks'
+import { AddLine } from './bits'
+import { CalHeader } from './CalHeader'
 import { Row } from './Row'
 import { TimeGrid } from './TimeGrid'
 import { useWide } from './useWide'
 
 export function WeekView() {
-  const { date, go, create } = useUI()
+  const { date, go } = useUI()
   const tasks = useStore((s) => s.tasks)
   const weekStart = useStore((s) => s.settings.weekStart)
   const wide = useWide(860)
-  const keys = weekKeys(date, weekStart)
-  const days = keys.map((k) => ({ key: k, occ: occOn(tasks, k) }))
-  const all = days.flatMap((d) => d.occ)
-  const most = Math.max(480, ...days.map((d) => load(d.occ)))
-  const one = sameMonth(keys[0], keys[6])
-
+  const days = weekKeys(date, weekStart).map((key) => ({ key, occ: occOn(tasks, key) }))
+  if (!wide) return (
+    <div className="page week-list">
+      <CalHeader />
+      {days.map(({ key, occ }) => (
+        <section key={key} className="card">
+          <button className="link-head" onClick={() => go('day', key)}>{key === today() ? 'Today' : fmt(key, { weekday: 'long' })} <span>{+key.slice(8)}</span></button>
+          {occ.length > 0 && <ul>{occ.map((o) => <Row key={o.task.id} occ={o} />)}</ul>}
+          <AddLine day={key} />
+        </section>
+      ))}
+    </div>
+  )
+  const loose = days.some((d) => d.occ.some((o) => o.task.time === null))
   return (
-    <div className="week">
-      <header className="bar">
-        <div className="title-cell">
-          <h1 className="display">{fmt(keys[0], one ? { day: 'numeric' } : { day: 'numeric', month: 'short' })}–{fmt(keys[6], { day: 'numeric', month: 'short' })}</h1>
-          <Period />
-        </div>
-        <dl className="facts">
-          <div><dt>Planned</dt><dd>{fmtDur(load(all))}</dd></div>
-          <div><dt>Done</dt><dd>{all.filter((o) => o.done).length}/{all.length}</dd></div>
-        </dl>
-      </header>
-      {wide ? (
-        <>
-          <div className="week-head">
-            <span />
-            {days.map(({ key, occ }) => {
-              const loose = occ.filter((o) => o.task.time === null)
-              const mins = load(occ)
-              return (
-                <div key={key} data-today={key === today() || undefined}>
-                  <button className="week-day" onClick={() => go('day', key)}>
-                    <span className="mono">{fmt(key, { weekday: 'short' })}</span>
-                    <b>{+key.slice(8)}</b>
-                    <span className="mono mins">{mins ? fmtDur(mins) : 'Free'}</span>
-                  </button>
-                  <i className="gauge" style={{ '--f': mins / most, '--d': load(occ.filter((o) => o.done)) / most } as React.CSSProperties} />
-                  {loose.length > 0 && <ul className="rows">{loose.map((o) => <Row key={o.task.id} occ={o} />)}</ul>}
-                </div>
-              )
-            })}
-          </div>
-          <TimeGrid dates={keys} hour={52} key={keys[0]} />
-        </>
-      ) : (
-        <div className="agenda">
-          {days.map(({ key, occ }) => (
-            <section key={key} data-today={key === today() || undefined}>
-              <header>
-                <button onClick={() => go('day', key)}><b>{+key.slice(8)}</b> <span>{fmt(key, { weekday: 'long' })}</span></button>
-                <button className="icon" aria-label={`Add a task on ${fmt(key, { weekday: 'long' })}`} onClick={() => create({ date: key })}><Plus size={18} /></button>
-              </header>
-              {occ.length ? <ul className="rows">{occ.map((o) => <Row key={o.task.id} occ={o} />)}</ul> : <p className="quiet">Free</p>}
-            </section>
+    <div className="page">
+      <section className="card week">
+        <CalHeader />
+        <div className="week-head">
+          <span />
+          {days.map(({ key }) => (
+            <button key={key} data-today={key === today() || undefined} aria-label={fmt(key, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={() => go('day', key)}>
+              {fmt(key, { weekday: 'short' })} <b>{+key.slice(8)}</b>
+            </button>
           ))}
         </div>
-      )}
+        {loose && (
+          <div className="week-loose">
+            <span />
+            {days.map(({ key, occ }) => <ul key={key}>{occ.filter((o) => o.task.time === null).map((o) => <Row key={o.task.id} occ={o} />)}</ul>)}
+          </div>
+        )}
+        <TimeGrid dates={days.map((d) => d.key)} hour={50} key={days[0].key} />
+      </section>
     </div>
   )
 }

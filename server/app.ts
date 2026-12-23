@@ -8,6 +8,7 @@ import { occOn } from '../src/lib/tasks'
 import { dayIn } from '../src/lib/tz'
 import type { Task } from '../src/lib/types'
 import { auth, codeMail } from './auth'
+import { canEmailCodes, codeIsRight, sendCode, viaNeon } from './codes'
 import { loadCalendar, lockCalendar, reschedule } from './calendar'
 import { allow, pool, tx } from './db'
 import { env } from './env'
@@ -31,14 +32,30 @@ app.onError((e, c) => { console.error(e); return c.json({ error: 'Something went
 app.use('/api/*', bodyLimit({ maxSize: 4 * 1024 * 1024, onError: (c) => c.json({ error: 'Too large' }, 413) }))
 app.use('/api/*', async (c, next) => { await next(); c.header('X-Content-Type-Options', 'nosniff'); if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store') })
 
-app.get('/api/config', (c) => c.json({ email: mailReady(), google: !!env.google, push: env.vapid?.publicKey ?? null }))
+app.get('/api/config', (c) => c.json({ email: canEmailCodes(), digest: mailReady(), google: !!env.google, push: env.vapid?.publicKey ?? null }))
 app.post('/api/auth/email-otp/send-verification-otp', async (c) => {
   const b = await body(c, z.object({ email: z.email().max(200) }).loose())
   if (!b) return c.json({ message: 'Enter a valid email address.' }, 400)
   if (!(await allow(`otp/${b.email.toLowerCase()}`, 5, 60))) return c.json({ message: 'Too many codes for this address. Try again in an hour.' }, 429)
+  if (viaNeon()) {
+    const r = await sendCode(b.email)
+    return r === 'sent' ? c.json({ success: true })
+      : r === 'busy' ? c.json({ message: 'A lot of people are signing in. Try again in a few minutes.' }, 429)
+      : c.json({ message: 'The email couldn’t be sent. Try again in a minute.' }, 502)
+  }
   const note = { failed: false }
   const res = await codeMail.run(note, () => auth.handler(new Request(c.req.url, { method: 'POST', headers: c.req.raw.headers, body: JSON.stringify(b) })))
   return note.failed ? c.json({ message: 'The email couldn’t be sent. Try again in a minute.' }, 502) : res
+})
+app.post('/api/auth/sign-in/email-otp', async (c, next) => {
+  if (!viaNeon()) return next()
+  const b = await body(c, z.object({ email: z.email().max(200), otp: z.string().regex(/^\d{6}$/) }))
+  if (!b) return c.json({ message: 'Enter the 6-digit code.' }, 400)
+  if (!(await allow(`try/${b.email.toLowerCase()}`, 10, 15))) return c.json({ message: 'Too many tries. Wait a few minutes.' }, 429)
+  if (!(await codeIsRight(b.email, b.otp))) return c.json({ message: 'That code didn’t work. Check it, or send a new one.' }, 400)
+  // The address is proven, so sign in with a code only this server ever sees.
+  const otp = await auth.api.createVerificationOTP({ body: { email: b.email, type: 'sign-in' } })
+  return auth.handler(new Request(c.req.url, { method: 'POST', headers: c.req.raw.headers, body: JSON.stringify({ email: b.email, otp }) }))
 })
 app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw))
 
@@ -91,7 +108,7 @@ app.get('/api/unsubscribe', (c) => {
   // A page with a button, because mail scanners open links by themselves.
   const ok = unsubscriber(c.req.query('t') ?? '')
   return c.html(layout(ok
-    ? '<p style="font-size:18px;margin:0 0 18px">Stop the morning email?</p><form method="post"><button style="background:#20262b;color:#fff;border:0;padding:12px 18px;font-size:15px;font-weight:bold;cursor:pointer">Stop these emails</button></form>'
+    ? '<p style="font-size:18px;margin:0 0 18px">Stop the morning email?</p><form method="post"><button style="background:#d13f0a;border-radius:20px;color:#fff;border:0;padding:12px 20px;font-size:15px;font-weight:bold;cursor:pointer">Stop these emails</button></form>'
     : '<p style="font-size:16px;margin:0">This link isn’t valid. You can turn the email off in your CalPal account.</p>'), ok ? 200 : 400)
 })
 app.post('/api/unsubscribe', async (c) => {
@@ -183,8 +200,11 @@ me.delete('/account', async (c) => {
   const b = await body(c, z.object({ email: z.string() }))
   if (b?.email.trim().toLowerCase() !== u.email.toLowerCase()) return c.json({ error: 'That isn’t the email for this account.' }, 400)
   await pool.query('delete from "user" where id = $1', [u.id]) // the rest goes with it
+  // Neon's own record of the address, if it sent the codes
+  if ((await pool.query(`select to_regclass('neon_auth."user"') as t`)).rows[0].t) await pool.query('delete from neon_auth."user" where lower(email) = lower($1)', [u.email])
   await pool.query('delete from verification where identifier like $1', [`%${u.email.replace(/[\\%_]/g, '\\$&')}`])
   await pool.query('delete from limits where key = $1', [`otp/${u.email.toLowerCase()}`])
+  await pool.query('delete from limits where key = $1', [`try/${u.email.toLowerCase()}`])
   return c.json({ ok: true })
 })
 app.route('/api/me', me)

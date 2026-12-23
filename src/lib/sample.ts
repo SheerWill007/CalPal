@@ -1,85 +1,45 @@
-import { addDays, addMonths, today, weekday } from './date'
+import { addDays, today } from './date'
 import { blankTask, uid } from './tasks'
 import type { Habit, Project, Session, Task } from './types'
 
-export const sampleProjects: Project[] = [
-  { id: 'studio', name: 'Studio', hatch: 'diag' },
+export const starterProjects: Project[] = [
+  { id: 'work', name: 'Work', hatch: 'diag' },
   { id: 'home', name: 'Home', hatch: 'grid' },
   { id: 'health', name: 'Health', hatch: 'dots' },
-  { id: 'learning', name: 'Learning', hatch: 'horiz' },
 ]
 
-type Row = [title: string, project: string, time: number | null, dur: number, notes?: string]
-const weekdayPool: Row[][] = [
-  [['Sketch lobby options', 'studio', 600, 120], ['Reply to the surveyor', 'studio', 840, 30]],
-  [['Client call, Harbour Row', 'studio', 660, 60, 'Ask about the revised budget.'], ['Dentist', 'health', 930, 45]],
-  [['Model the stair core', 'studio', 600, 180], ['Order door samples', 'studio', 870, 30], ['Pick up groceries', 'home', 1080, 45]],
-  [['Site visit, Canal Street', 'studio', 570, 150, 'Boots and hard hat are in the car.']],
-  [['Mark up planning set', 'studio', 615, 105], ['Portfolio review with Ines', 'studio', 840, 90], ['Italian lesson', 'learning', 1110, 60]],
-  [['Write tender notes', 'studio', 600, 150], ['Fix the kitchen tap', 'home', 1095, 45]],
-  [['Print presentation boards', 'studio', 690, 60], ['Physio', 'health', 960, 45]],
-  [['Structural review', 'studio', 600, 90], ['Update the door schedule', 'studio', 780, 120], ['Dinner with Theo', 'home', 1170, 120]],
-]
-const weekendPool: Row[][] = [
-  [['Long run by the river', 'health', 540, 75]],
-  [],
-  [['Repot the balcony plants', 'home', 660, 60], ['Read two chapters', 'learning', null, 60]],
-  [['Farmers market', 'home', 600, 60]],
+/** days from today, title, project, time in minutes, length */
+const plan: [number, string, string, number | null, number][] = [
+  [-20, 'Plan the month', 'work', 600, 60], [-17, 'Dentist', 'health', 930, 45], [-15, 'Send the invoice', 'work', 660, 30],
+  [-12, 'Dinner with Theo', 'home', 1170, 120], [-10, 'Project review', 'work', 840, 90], [-8, 'Fix the kitchen tap', 'home', 1080, 45],
+  [-6, 'Yoga', 'health', 1110, 60], [-4, 'Prepare slides', 'work', 600, 120], [-2, 'Water the plants', 'home', null, 15],
+  [-1, 'Pick up the parcel', 'home', null, 15],
+  [1, 'Lunch with Ana', 'home', 780, 60], [2, 'Present the proposal', 'work', 660, 60], [4, 'Farmers market', 'home', 600, 60],
+  [6, 'Yoga', 'health', 1110, 60], [7, 'Team planning', 'work', 600, 90], [9, 'Renew passport', 'home', null, 30],
+  [12, 'Physio', 'health', 960, 45], [15, 'Weekend by the sea', 'home', 540, 180], [19, 'Quarterly review', 'work', 840, 90],
 ]
 
 export function sampleData() {
   const now = today()
-  const first = addDays(addMonths(now, 0).slice(0, 8) + '01', -5)
-  const tasks: Task[] = []
-  let a = 0
-  let b = 0
-  for (let i = 0; i < 44; i++) {
-    const d = addDays(first, i)
-    const wd = weekday(d)
-    const rows = wd === 0 || wd === 6 ? weekendPool[b++ % weekendPool.length] : weekdayPool[a++ % weekdayPool.length]
-    if (d === now) continue
-    for (const [title, project, time, dur, notes = ''] of rows)
-      tasks.push(blankTask({ title, project, time, dur, notes, date: d, done: d < now }))
-  }
-  // Two things slipped, so carry-over has something to show.
-  const last = tasks.filter((t) => t.date! < now).slice(-3)
-  last.slice(0, 2).forEach((t) => { t.done = false })
-
+  const tasks: Task[] = plan.map(([n, title, project, time, dur]) =>
+    blankTask({ title, project, time, dur, date: addDays(now, n), done: n < -1 }))
   tasks.push(
-    blankTask({ title: 'Review the concept drawings', project: 'studio', date: now, time: 585, dur: 75, done: true }),
+    blankTask({ title: 'Morning run', project: 'health', date: now, time: 450, dur: 30, done: true }),
+    blankTask({ title: 'Team catch-up', project: 'work', date: now, time: 600, dur: 45 }),
     blankTask({
-      title: 'Finish the section through the stairs', project: 'studio', date: now, time: 690, dur: 120, flag: true,
-      notes: 'Issue at 1:50, with the handrail detail called out.',
-      steps: [
-        { id: uid(), text: 'Trace the updated structure', done: true },
-        { id: uid(), text: 'Add floor levels', done: false },
-        { id: uid(), text: 'Dimension the landings', done: false },
-      ],
+      title: 'Write the proposal', project: 'work', date: now, time: 840, dur: 90, flag: true,
+      steps: [{ id: uid(), text: 'Outline', done: true }, { id: uid(), text: 'Budget', done: false }, { id: uid(), text: 'Timeline', done: false }],
     }),
-    blankTask({ title: 'Call the timber supplier', project: 'studio', date: now, time: 870, dur: 30 }),
-    blankTask({ title: 'Italian lesson', project: 'learning', date: now, time: 1110, dur: 60 }),
-    blankTask({ title: 'Water the plants', project: 'home', date: now, dur: 15 }),
-    blankTask({ title: 'Book the train to Lyon', project: 'home', date: now, dur: 15 }),
-    blankTask({ title: 'Studio stand-up', project: 'studio', date: first, time: 540, dur: 30, repeat: 'weekdays',
-      doneOn: Array.from({ length: 44 }, (_, i) => addDays(first, i)).filter((d) => d <= now) }),
-    blankTask({ title: 'Swim', project: 'health', date: addDays(first, 2), time: 435, dur: 45, repeat: 'weekly',
-      doneOn: [0, 7, 14, 21, 28, 35].map((n) => addDays(first, n + 2)).filter((d) => d < now) }),
-    blankTask({ title: 'Draw up shelves for the hallway', project: 'home', dur: 90 }),
-    blankTask({ title: 'Try the ceramics class', project: 'learning', dur: 120 }),
-    blankTask({ title: 'Archive last year’s projects', project: 'studio', dur: 180 }),
+    blankTask({ title: 'Call Mum', project: 'home', date: now, dur: 15 }),
+    blankTask({ title: 'Learn to make fresh pasta', project: 'home', dur: 120 }),
   )
-
-  const run = (n: number, gaps: number[]) =>
-    Array.from({ length: n }, (_, i) => i + 1).filter((i) => !gaps.includes(i)).map((i) => addDays(now, -i))
+  const run = (n: number, gaps: number[]) => Array.from({ length: n }, (_, i) => i + 1).filter((i) => !gaps.includes(i)).map((i) => addDays(now, -i))
   const habits: Habit[] = [
-    { id: uid(), name: 'Draw for ten minutes', days: run(13, [6]) },
-    { id: uid(), name: 'Walk outside', days: [now, ...run(13, [3, 9])] },
-    { id: uid(), name: 'Screens off by ten', days: run(13, [1, 4, 5, 11]) },
+    { id: uid(), name: 'Read', days: run(9, [6]) },
+    { id: uid(), name: 'Walk', days: [now, ...run(9, [3])] },
+    { id: uid(), name: 'Stretch', days: run(9, [1, 4, 5]) },
   ]
-  const at = (back: number, h: number) => { const d = new Date(); d.setDate(d.getDate() - back); d.setHours(h, 5, 0, 0); return d.getTime() }
-  const sessions: Session[] = [[1, 10, 45], [1, 14, 25], [2, 11, 25], [3, 10, 60], [4, 15, 25], [4, 16, 25], [6, 11, 45]]
-    .map(([back, h, min]) => ({ id: uid(), at: at(back, h), min, task: null }))
   // Marked, so clearing the sample can leave people's own tasks alone.
   const mark = <T extends { id: string }>(x: T) => ({ ...x, id: `sample-${x.id}` })
-  return { tasks: tasks.map(mark), projects: sampleProjects, habits: habits.map(mark), sessions: sessions.map(mark), notes: {} as Record<string, string> }
+  return { tasks: tasks.map(mark), projects: starterProjects, habits: habits.map(mark), sessions: [] as Session[], notes: {} as Record<string, string> }
 }

@@ -3,7 +3,7 @@ import { api, ApiError } from './api'
 import { fmtInline, today } from './date'
 import { canon, fromRecords, merge, toRecords, type Json, type Kind } from './records'
 import { sharedToken, useStore, useUI } from './store'
-import { sampleProjects } from './sample'
+import { starterProjects } from './sample'
 import { localTz } from './tz'
 
 export interface User { id: string; email: string; name: string }
@@ -11,13 +11,13 @@ interface Account {
   /** `none`: this copy of CalPal has no server behind it */
   state: 'checking' | 'none' | 'out' | 'in'
   user: User | null
-  methods: { email: boolean; google: boolean; push: string | null }
+  methods: { email: boolean; digest: boolean; google: boolean; push: string | null }
   sync: 'idle' | 'busy' | 'offline' | 'error'
   /** this device receives reminders from the server */
   push: boolean
 }
 export const useAccount = create<Account>()(() => ({
-  state: 'checking', user: null, methods: { email: false, google: false, push: null }, sync: 'idle', push: false,
+  state: 'checking', user: null, methods: { email: false, digest: false, google: false, push: null }, sync: 'idle', push: false,
 }))
 const set = useAccount.setState
 
@@ -123,7 +123,7 @@ function enter(user: User) {
   const memo = readMemo()
   if (memo?.user.id !== user.id) {
     // Another account's calendar must not end up in this one.
-    if (memo) useStore.getState().replaceAll({ tasks: [], projects: sampleProjects, habits: [], sessions: [], notes: {} })
+    if (memo) useStore.getState().replaceAll({ tasks: [], projects: starterProjects, habits: [], sessions: [], notes: {} })
     writeMemo({ user, cursor: 0, shadow: {} })
   }
   const s = useStore.getState()
@@ -174,7 +174,7 @@ function forget() {
   localStorage.removeItem(MEMO)
   set({ state: 'out', user: null, push: false })
   useStore.getState().setSettings({ notify: false })
-  useStore.getState().replaceAll({ tasks: [], projects: sampleProjects, habits: [], sessions: [], notes: {} })
+  useStore.getState().replaceAll({ tasks: [], projects: starterProjects, habits: [], sessions: [], notes: {} })
 }
 /** Leaves nothing behind on this device. Everything stays in the account. */
 export async function signOut() {

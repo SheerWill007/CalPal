@@ -61,9 +61,9 @@ async function digest(userId: string, date: string, tasks: Task[], prefs: Prefs)
     text: [head, '', ...occ.map((o) => `${when(o.task)}  ${o.task.title}`), ...(more ? ['', more] : []), '', link, '', `Stop these emails: ${off}`].join('\n'),
     html: layout(
       `<p style="margin:0 0 16px;font-size:24px;font-weight:bold">${head}</p><table style="width:100%;border-collapse:collapse;font-size:15px">${occ.map((o) =>
-        `<tr><td style="border-top:1px solid #c6c9c3;padding:9px 12px 9px 0;white-space:nowrap;color:#535b60">${when(o.task)}</td><td style="border-top:1px solid #c6c9c3;padding:9px 0;width:100%">${html(o.task.title)}</td></tr>`).join('')}</table>${
-        more ? `<p style="margin:16px 0 0;font-size:15px">${more}</p>` : ''}<p style="margin:22px 0 0"><a href="${link}" style="display:inline-block;background:#20262b;color:#fff;padding:11px 18px;text-decoration:none;font-weight:bold;font-size:15px">Open today</a></p>`,
-      `You asked for this each morning. <a href="${off}" style="color:#535b60">Stop these emails</a>`),
+        `<tr><td style="border-top:1px solid #e2e2e7;padding:9px 12px 9px 0;white-space:nowrap;color:#6e6e73">${when(o.task)}</td><td style="border-top:1px solid #e2e2e7;padding:9px 0;width:100%">${html(o.task.title)}</td></tr>`).join('')}</table>${
+        more ? `<p style="margin:16px 0 0;font-size:15px">${more}</p>` : ''}<p style="margin:22px 0 0"><a href="${link}" style="display:inline-block;background:#d13f0a;border-radius:18px;color:#fff;padding:11px 20px;text-decoration:none;font-weight:bold;font-size:15px">Open today</a></p>`,
+      `You asked for this each morning. <a href="${off}" style="color:#6e6e73">Stop these emails</a>`),
     headers: { 'List-Unsubscribe': `<${off}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   })
 }

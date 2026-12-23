@@ -21,6 +21,7 @@ export interface Task {
   skip: Key[]
 }
 export const HATCHES = ['diag', 'cross', 'dots', 'horiz', 'vert', 'grid', 'back', 'solid'] as const
+/** Named after the patterns projects first had. Each now stands for a colour, see styles.css. */
 export type Hatch = (typeof HATCHES)[number]
 export interface Project { id: string; name: string; hatch: Hatch }
 export interface Habit { id: string; name: string; days: Key[] }
