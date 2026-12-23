@@ -51,6 +51,12 @@ const sync = async (cookie: string, cursor: number, changes: object[] = []) => (
 const put = (kind: string, id: string, data: object | null, base = 0) => ({ kind, id, data, base })
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
 
+it('asks for full certificate checks, and leaves other addresses alone', async () => {
+  const { strictSsl } = await import('./db')
+  expect(strictSsl('postgres://u:p@h/db?sslmode=require&channel_binding=require')).toBe('postgres://u:p@h/db?sslmode=verify-full&channel_binding=require')
+  expect(strictSsl('postgres://u:p@127.0.0.1:1/db')).toBe('postgres://u:p@127.0.0.1:1/db')
+})
+
 describe('sign-in', () => {
   it('refuses strangers, wrong codes and other sites', async () => {
     expect((await call('/api/me/links')).status).toBe(401)
