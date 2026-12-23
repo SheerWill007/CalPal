@@ -15,7 +15,7 @@ self.addEventListener('fetch', (e) => {
   }
   e.respondWith(
     url.pathname.startsWith('/assets/')
-      ? caches.match(request).then((hit) => hit || fetch(request).then(save))
+      ? caches.match(request, { ignoreVary: true }).then((hit) => hit || fetch(request).then(save))
       : fetch(request).then(save).catch(() => caches.match(request).then((hit) => hit || caches.match('/'))),
   )
 })
