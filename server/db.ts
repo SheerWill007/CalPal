@@ -1,7 +1,10 @@
 import pg from 'pg'
 import { env } from './env'
 
-export const pool = new pg.Pool({ connectionString: env.databaseUrl, max: Number(process.env.DB_POOL ?? 5) })
+/** `pg` already checks certificates fully for these modes, but logs a warning unless that is spelled out. */
+export const strictSsl = (url: string) => url.replace(/\bsslmode=(?:prefer|require|verify-ca)\b/, 'sslmode=verify-full')
+
+export const pool = new pg.Pool({ connectionString: strictSsl(env.databaseUrl), max: Number(process.env.DB_POOL ?? 5) })
 export type Tx = pg.PoolClient
 
 export async function tx<T>(fn: (c: Tx) => Promise<T>): Promise<T> {
